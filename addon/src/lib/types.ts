@@ -1,0 +1,205 @@
+/** One extracted item, as shown in the results list. */
+export interface Row {
+  /** Index of the element in the page's last scan. Used to highlight it. */
+  id: number;
+  text: string;
+  /** Link the item points at (its own, or the first one inside it). */
+  url: string;
+  /** Image the item shows (its own, or the first one inside it). */
+  image: string;
+  /** What "the same item" means when removing duplicates. Not exported. */
+  key: string;
+  /** Values of the named fields, when the recipe has any. */
+  fields?: Record<string, string>;
+}
+
+/** What a field takes from its element. */
+export type Take = 'text' | 'link' | 'image' | 'html' | 'attr';
+
+/** A named value taken from inside each item, e.g. "price" from `.price`. */
+export interface Field {
+  name: string;
+  /** Where to look inside the item. Empty = the item itself. */
+  selector: string;
+  take: Take;
+  /** The attribute to read when `take` is "attr". */
+  attr: string;
+  /** Optional regular expression: keep only its first group (or whole match). */
+  pattern: string;
+}
+
+/** What the page reports about an element clicked while adding a field. */
+export interface FieldPick {
+  selector: string;
+  suggestedName: string;
+  text: string;
+  link: string;
+  image: string;
+  attrs: { name: string; value: string }[];
+}
+
+/** One recorded step of signing in to a site. */
+export interface LoginStep {
+  action: 'fill' | 'click' | 'press';
+  selector: string;
+  /** fill: what was typed. For a password this never leaves the panel except to your server. */
+  value?: string;
+  secret?: boolean;
+  /** press: which key. */
+  key?: 'Enter' | 'Tab';
+  /** For display only: the field's label or the button's text. */
+  label?: string;
+}
+
+/** A CSS selector and how many elements it matches on the page. */
+export interface Candidate {
+  selector: string;
+  count: number;
+}
+
+/** Selectors for "things like the one you clicked", narrowest first. */
+export interface Ladder {
+  candidates: Candidate[];
+  index: number;
+}
+
+export interface PageInfo {
+  url: string;
+  host: string;
+  title: string;
+  /** How many elements have been erased from the page so far. */
+  erased: number;
+}
+
+/**
+ * similar: grab things like the clicked one. erase: delete it.
+ * next: choose the "next page" link. field: choose a value inside an item.
+ */
+export type PickMode = 'similar' | 'erase' | 'next' | 'field';
+
+/** Where the rows come from. Always boils down to a CSS selector. */
+export interface Source {
+  kind: 'preset' | 'pick' | 'css' | 'recipe';
+  id?: string;
+  label: string;
+  selector: string;
+}
+
+export interface FilterOptions {
+  keep: string;
+  drop: string;
+  regex: boolean;
+  dedupe: boolean;
+}
+
+/** A saved "grab this, filtered like that" setup. */
+export interface Recipe {
+  id: string;
+  name: string;
+  /** Hostname it belongs to, or "*" for every site. */
+  host: string;
+  selector: string;
+  filter: FilterOptions;
+  fields?: Field[];
+}
+
+export interface CleanOptions {
+  scripts: boolean;
+  comments: boolean;
+  embeds: boolean;
+  styles: boolean;
+  media: boolean;
+  hidden: boolean;
+  absolute: boolean;
+}
+
+export type ScanResult = { rows: Row[]; total: number } | { error: 'bad-selector' | 'bad-field' };
+
+export interface SizeReport {
+  before: number;
+  after: number;
+}
+
+/** Messages the side panel sends to the page. */
+export type ToPage =
+  | { type: 'ping' }
+  | { type: 'scan'; selector: string; fields?: Field[] }
+  | { type: 'startRecord' }
+  | { type: 'stopRecord' }
+  | { type: 'mark'; ids: number[] }
+  | { type: 'hover'; id: number | null; scroll?: boolean }
+  | { type: 'startPick'; mode: PickMode }
+  | { type: 'stopPick' }
+  | { type: 'eraseRows'; ids: number[] }
+  | { type: 'undo'; all?: boolean }
+  | { type: 'measure'; options: CleanOptions }
+  | { type: 'getHtml'; options: CleanOptions };
+
+/** Messages the page sends to the side panel. */
+export type FromPage =
+  | { type: 'picked'; candidates: Candidate[]; index: number }
+  | { type: 'pickedNext'; selector: string; text: string }
+  | { type: 'pickedField'; pick: FieldPick }
+  | { type: 'recorded'; step: LoginStep }
+  | { type: 'pickCancelled' }
+  | { type: 'erased'; count: number };
+
+// ── Publishing to a SiteJanitor server ─────────────────────────────────────
+
+export interface ServerSettings {
+  /** e.g. http://127.0.0.1:8787 */
+  url: string;
+  key: string;
+}
+
+export type PagingMode = 'none' | 'next' | 'scroll';
+
+/** What the add-on sends to the server: PUT /api/apis/<name>. */
+export interface PublishRequest {
+  /** May contain {placeholders} for the parts that change per call. */
+  url: string;
+  /** Default value of every placeholder. */
+  params: Record<string, string>;
+  selector: string;
+  fields: Field[];
+  /** Name of a sign-in stored on the server, or "" for none. */
+  login: string;
+  adaptive: boolean;
+  changeCheck: boolean;
+  /** Address of a feed or sitemap that triggers a crawl when it changes, or "". */
+  watch: string;
+  filter: FilterOptions;
+  paging: { mode: PagingMode; nextSelector: string };
+  pageLimit: number;
+  download: boolean;
+  schedule: string;
+}
+
+/** What the server says about an API. */
+export interface PublishedApi {
+  name: string;
+  state: 'running' | 'queued' | 'failing' | 'ok' | 'waiting';
+  scheduleDescription: string;
+  nextRunAt: string | null;
+  lastError: string | null;
+  rowCount: number | null;
+  endpoints: { json: string; csv: string; rss: string };
+  params: Record<string, string>;
+}
+
+/** What the server says about a stored sign-in. Never the password. */
+export interface ServerLogin {
+  name: string;
+  url: string;
+  steps: LoginStep[];
+  usedBy: string[];
+  lastOkAt: string | null;
+  lastError: string | null;
+  testing?: boolean;
+}
+
+/** Sent by the background script when the toolbar button is clicked. */
+export interface Activated {
+  type: 'activated';
+  tabId: number | undefined;
+}

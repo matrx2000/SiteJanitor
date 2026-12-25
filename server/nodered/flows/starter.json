@@ -1,0 +1,288 @@
+[
+    {
+        "id": "sj-starter",
+        "type": "tab",
+        "label": "SiteJanitor starter",
+        "disabled": false,
+        "info": "Three small flows to start from. They listen to what SiteJanitor publishes after every crawl.\n\nNothing here can change an API or stop a crawl: flows only hold the flow key.\n\nTo try them without waiting for a crawl, press **Replay to flows** on an API in the SiteJanitor console."
+    },
+    {
+        "id": "sj-broker",
+        "type": "mqtt-broker",
+        "name": "SiteJanitor events",
+        "broker": "${SITEJANITOR_MQTT_HOST}",
+        "port": "${SITEJANITOR_MQTT_PORT}",
+        "clientid": "",
+        "autoConnect": true,
+        "usetls": false,
+        "protocolVersion": "4",
+        "keepalive": "60",
+        "cleansession": true,
+        "autoUnsubscribe": true,
+        "birthTopic": "",
+        "birthQos": "0",
+        "birthRetain": "false",
+        "birthPayload": "",
+        "birthMsg": {},
+        "closeTopic": "",
+        "closeQos": "0",
+        "closeRetain": "false",
+        "closePayload": "",
+        "closeMsg": {},
+        "willTopic": "",
+        "willQos": "0",
+        "willRetain": "false",
+        "willPayload": "",
+        "willMsg": {},
+        "userProps": "",
+        "sessionExpiry": ""
+    },
+    {
+        "id": "sj-c1",
+        "type": "comment",
+        "z": "sj-starter",
+        "name": "1 · See what arrives: only the rows that are new since the last crawl",
+        "info": "Topic `sitejanitor/<name>/new`. The `+` stands for \"any API\".\n\nReplace the debug node with an email, Telegram or ntfy node to be told about new rows.",
+        "x": 250,
+        "y": 40,
+        "wires": []
+    },
+    {
+        "id": "sj-new",
+        "type": "mqtt in",
+        "z": "sj-starter",
+        "name": "New rows (any API)",
+        "topic": "sitejanitor/+/new",
+        "qos": "1",
+        "datatype": "json",
+        "broker": "sj-broker",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 170,
+        "y": 100,
+        "wires": [
+            [
+                "sj-sum"
+            ]
+        ]
+    },
+    {
+        "id": "sj-sum",
+        "type": "function",
+        "z": "sj-starter",
+        "name": "Sum up",
+        "func": "// msg.payload: { name, source, fetchedAt, first, replay, count, rows: [{ text, url, image }] }\nconst event = msg.payload;\nmsg.rows = event.rows;\nmsg.payload = event.name + ': ' + event.count + ' new row' + (event.count === 1 ? '' : 's')\n    + (event.first ? ' (first crawl)' : '') + (event.replay ? ' (replay)' : '');\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 420,
+        "y": 100,
+        "wires": [
+            [
+                "sj-new-out"
+            ]
+        ]
+    },
+    {
+        "id": "sj-new-out",
+        "type": "debug",
+        "z": "sj-starter",
+        "name": "New rows",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": true,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "payload",
+        "statusType": "auto",
+        "x": 640,
+        "y": 100,
+        "wires": []
+    },
+    {
+        "id": "sj-c2",
+        "type": "comment",
+        "z": "sj-starter",
+        "name": "2 · Rework the rows and save them as a derived dataset",
+        "info": "Topic `sitejanitor/<name>/result` carries all rows of the latest crawl.\n\nThe function node is where your own JavaScript goes. The result is written to SiteJanitor as `<name>-tidy` and can be read at `/data/derived/<name>-tidy.json` (also `.csv`, `.rss`).",
+        "x": 250,
+        "y": 200,
+        "wires": []
+    },
+    {
+        "id": "sj-result",
+        "type": "mqtt in",
+        "z": "sj-starter",
+        "name": "Latest result (any API)",
+        "topic": "sitejanitor/+/result",
+        "qos": "1",
+        "datatype": "json",
+        "broker": "sj-broker",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 170,
+        "y": 260,
+        "wires": [
+            [
+                "sj-tidy"
+            ]
+        ]
+    },
+    {
+        "id": "sj-tidy",
+        "type": "function",
+        "z": "sj-starter",
+        "name": "Tidy the rows (edit me)",
+        "func": "// msg.payload is the latest result of one API:\n//   { name, source, fetchedAt, stale, count, rows: [{ text, url, image, file }] }\nconst result = msg.payload;\n\n// 1. Change the rows however you like. This example drops rows without a\n//    link, renames the fields, adds the site's host name and sorts by title.\nconst rows = result.rows\n    .filter(row => row.url)\n    .map(row => ({\n        title: row.text.trim(),\n        link: row.url,\n        host: row.url.split('/')[2] || '',\n    }))\n    .sort((a, b) => a.title.localeCompare(b.title));\n\n// 2. Write them back to SiteJanitor as the derived dataset \"<name>-tidy\".\nconst name = result.name.slice(0, 55) + '-tidy';\nmsg.method = 'PUT';\nmsg.url = env.get('SITEJANITOR_URL') + '/api/derived/' + name;\nmsg.headers = {\n    'X-API-Key': env.get('SITEJANITOR_FLOW_KEY'),\n    'Content-Type': 'application/json',\n};\nmsg.payload = { rows: rows, note: 'Tidied copy of ' + result.name + ', made by the Node-RED starter flow' };\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 430,
+        "y": 260,
+        "wires": [
+            [
+                "sj-save"
+            ]
+        ]
+    },
+    {
+        "id": "sj-save",
+        "type": "http request",
+        "z": "sj-starter",
+        "name": "Save to SiteJanitor",
+        "method": "use",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 670,
+        "y": 260,
+        "wires": [
+            [
+                "sj-check"
+            ]
+        ]
+    },
+    {
+        "id": "sj-check",
+        "type": "function",
+        "z": "sj-starter",
+        "name": "Check the answer",
+        "func": "// SiteJanitor answers with a status code and, when it refuses, the reason.\nif (msg.statusCode >= 300) {\n    const reason = (msg.payload && msg.payload.error) || 'no reason given';\n    node.error('SiteJanitor answered ' + msg.statusCode + ': ' + reason, msg);\n    return null;\n}\nmsg.payload = 'Saved ' + msg.payload.rowCount + ' rows as \"' + msg.payload.name + '\"';\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 880,
+        "y": 260,
+        "wires": [
+            [
+                "sj-saved"
+            ]
+        ]
+    },
+    {
+        "id": "sj-saved",
+        "type": "debug",
+        "z": "sj-starter",
+        "name": "Saved",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": true,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "payload",
+        "statusType": "auto",
+        "x": 1070,
+        "y": 260,
+        "wires": []
+    },
+    {
+        "id": "sj-c3",
+        "type": "comment",
+        "z": "sj-starter",
+        "name": "3 · Hear about failed crawls",
+        "info": "Topic `sitejanitor/<name>/error`: `{ name, source, error, failedAt, cachedRows }`.\n\nSiteJanitor keeps serving the rows from the last good crawl meanwhile.",
+        "x": 250,
+        "y": 360,
+        "wires": []
+    },
+    {
+        "id": "sj-error",
+        "type": "mqtt in",
+        "z": "sj-starter",
+        "name": "Failed crawl (any API)",
+        "topic": "sitejanitor/+/error",
+        "qos": "1",
+        "datatype": "json",
+        "broker": "sj-broker",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 170,
+        "y": 420,
+        "wires": [
+            [
+                "sj-error-text"
+            ]
+        ]
+    },
+    {
+        "id": "sj-error-text",
+        "type": "function",
+        "z": "sj-starter",
+        "name": "Sum up",
+        "func": "const event = msg.payload;\nmsg.payload = event.name + ' failed: ' + event.error + ' (' + event.cachedRows + ' cached rows still served)';\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 420,
+        "y": 420,
+        "wires": [
+            [
+                "sj-error-out"
+            ]
+        ]
+    },
+    {
+        "id": "sj-error-out",
+        "type": "debug",
+        "z": "sj-starter",
+        "name": "Failed crawl",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": true,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "payload",
+        "statusType": "auto",
+        "x": 640,
+        "y": 420,
+        "wires": []
+    }
+]

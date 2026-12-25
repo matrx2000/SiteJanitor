@@ -1,0 +1,231 @@
+{% extends "apis/base.html" %}
+
+{% block refresh %}{% if busy %}<meta http-equiv="refresh" content="4">{% endif %}{% endblock %}
+
+{% block top %}
+  <a class="btn" href="/admin/">Database admin</a>
+  <form method="post" action="{% url 'console-logout' %}">{% csrf_token %}<button class="btn">Sign out</button></form>
+{% endblock %}
+
+{% block content %}
+<section class="card">
+  <h2>Connect the browser add-on</h2>
+  <p class="muted small" style="margin: 4px 0 10px">In the add-on, open "Publish as an API" and enter these two values.</p>
+  <div class="endpoint"><b>Server</b><code>{{ base }}</code><button class="btn" data-copy="{{ base }}">Copy</button></div>
+  <div class="endpoint"><b>Key</b><code>{{ api_key|slice:":4" }}••••••••••••</code><button class="btn" data-copy="{{ api_key }}">Copy</button></div>
+  <p class="muted small">Server time is {{ now|date:"H:i" }} ({{ time_zone }}); schedules such as "every day at 08:00" use it.
+    Latest results are also written to <code>{{ results_dir }}</code>, downloaded files to <code>{{ downloads_dir }}</code>.</p>
+</section>
+
+<section class="card" id="flows">
+  <div class="row">
+    <h2>Flows (Node-RED)</h2>
+    {% if events_on %}<span class="pill ok">Events on</span>{% else %}<span class="pill paused">Events off</span>{% endif %}
+  </div>
+  <p class="muted small" style="margin: 4px 0 10px">Give flows this key, not the one above. It can read every API and write
+    derived datasets, but it cannot change or delete an API. The most it can do is ask for a refresh of old
+    data (<code>?maxAge=</code>), at most once a minute per API.</p>
+  <div class="endpoint"><b>Key</b><code>{{ flow_key|slice:":4" }}••••••••••••</code><button class="btn" data-copy="{{ flow_key }}">Copy</button></div>
+  {% if events_on %}
+    <p class="muted small">After every crawl the server publishes to the MQTT broker at <code>{{ mqtt_host }}:{{ mqtt_port }}</code>:
+      <code>{{ mqtt_prefix }}/&lt;name&gt;/result</code> (all rows), <code>{{ mqtt_prefix }}/&lt;name&gt;/new</code> (only new rows)
+      and <code>{{ mqtt_prefix }}/&lt;name&gt;/error</code>.</p>
+  {% else %}
+    <p class="muted small">No MQTT broker is configured (<code>SITEJANITOR_MQTT_HOST</code>), so no events are sent. Flows can still read the endpoints below.</p>
+  {% endif %}
+
+  {% if derived %}
+  <h3>Derived datasets</h3>
+  <table>
+    <tr><th>Name</th><th>Rows</th><th>Updated</th><th>Note</th><th></th></tr>
+    {% for entry in derived %}
+    <tr>
+      <td><a href="{{ entry.json_url }}" target="_blank">{{ entry.item.name }}</a></td>
+      <td>{{ entry.item.row_count }}</td>
+      <td>{{ entry.item.updated_at|timesince }} ago</td>
+      <td>{{ entry.item.note }}</td>
+      <td>
+        <div class="row">
+          <button class="btn" data-copy="{{ entry.json_url }}">Copy JSON link</button>
+          <a class="btn" href="{{ entry.csv_url }}" target="_blank">CSV</a>
+          <form method="post" action="{% url 'console-derived-delete' entry.item.name %}" onsubmit="return confirm('Delete the derived dataset “{{ entry.item.name }}”?')">{% csrf_token %}<button class="btn danger">Delete</button></form>
+        </div>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+</section>
+
+{% if logins %}
+<section class="card" id="sign-ins">
+  <h2>Sign-ins</h2>
+  <p class="muted small" style="margin: 4px 0 10px">Recorded in the add-on (tab "Sign-ins"). An API that uses one signs in
+    before it reads its page. Passwords are stored encrypted and are never shown.</p>
+  <table>
+    <tr><th>Name</th><th>Sign-in page</th><th>Steps</th><th>Status</th><th>Used by</th><th></th></tr>
+    {% for entry in logins %}
+    <tr>
+      <td>{{ entry.login.name }}</td>
+      <td>{{ entry.login.url }}</td>
+      <td>{{ entry.login.steps|length }}</td>
+      <td>{% if entry.testing %}<span class="pill running">Trying…</span>
+          {% elif entry.login.last_error %}<span class="pill failing">Failing</span> {{ entry.login.last_error }}
+          {% elif entry.login.last_ok_at %}<span class="pill ok">Works</span> {{ entry.login.last_ok_at|timesince }} ago
+          {% else %}<span class="pill waiting">Not tried yet</span>{% endif %}</td>
+      <td>{{ entry.used_by|default:"—" }}</td>
+      <td>
+        <div class="row">
+          <form method="post" action="{% url 'console-login-act' entry.login.name 'test' %}">{% csrf_token %}<button class="btn">Try now</button></form>
+          <form method="post" action="{% url 'console-login-act' entry.login.name 'delete' %}" onsubmit="return confirm('Delete the sign-in “{{ entry.login.name }}”?')">{% csrf_token %}<button class="btn danger">Delete</button></form>
+        </div>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+</section>
+{% endif %}
+
+{% if recent_jobs %}
+<section class="card" id="queue">
+  <details>
+    <summary><b>Queue</b> · {{ queue_waiting }} waiting, {{ queue_running }} running</summary>
+    <table>
+      <tr><th>What</th><th>Why</th><th>Status</th><th>Worker</th><th>When</th></tr>
+      {% for job in recent_jobs %}
+      <tr>
+        <td>{{ job.get_kind_display }} {{ job.target }}</td>
+        <td>{{ job.reason }}</td>
+        <td>{{ job.get_status_display }}{% if job.detail %}: {{ job.detail }}{% endif %}</td>
+        <td>{{ job.worker|default:"—" }}</td>
+        <td>{{ job.created_at|timesince }} ago</td>
+      </tr>
+      {% endfor %}
+    </table>
+  </details>
+</section>
+{% endif %}
+
+{% for card in cards %}
+{% with api=card.api latest=card.latest %}
+<section class="card" id="{{ api.name }}">
+  <div class="row">
+    <h2>{{ api.name }}</h2>
+    {% if not api.enabled and api.state != 'running' and api.state != 'queued' %}<span class="pill paused">Paused</span>
+    {% elif api.state == 'ok' %}<span class="pill ok">OK</span>
+    {% elif api.state == 'failing' %}<span class="pill failing">Failing</span>
+    {% elif api.state == 'running' %}<span class="pill running">Crawling…</span>
+    {% elif api.state == 'queued' %}<span class="pill queued">Queued</span>
+    {% else %}<span class="pill waiting">Not run yet</span>{% endif %}
+    <span class="spacer"></span>
+    <form method="post" action="{% url 'console-act' api.name 'run' %}">{% csrf_token %}<button class="btn primary">Run now</button></form>
+    {% if events_on and latest %}<form method="post" action="{% url 'console-act' api.name 'replay' %}">{% csrf_token %}<button class="btn" title="Send the latest result to flows again, without crawling">Replay to flows</button></form>{% endif %}
+    {% if api.enabled %}
+      <form method="post" action="{% url 'console-act' api.name 'pause' %}">{% csrf_token %}<button class="btn">Pause</button></form>
+    {% else %}
+      <form method="post" action="{% url 'console-act' api.name 'resume' %}">{% csrf_token %}<button class="btn">Resume</button></form>
+    {% endif %}
+    <form method="post" action="{% url 'console-act' api.name 'delete' %}" onsubmit="return confirm('Delete the API “{{ api.name }}” and its stored results?')">{% csrf_token %}<button class="btn danger">Delete</button></form>
+  </div>
+
+  {% if api.last_error %}
+    <p class="notice error" style="margin-top: 10px">
+      Last crawl failed: {{ api.last_error }}
+      {% if latest %}Still serving the {{ latest.row_count }} rows from {{ latest.fetched_at|timesince }} ago.{% endif %}
+    </p>
+  {% endif %}
+
+  <dl class="facts">
+    <dt>Source</dt><dd><a href="{{ api.url }}" rel="noreferrer noopener" target="_blank">{{ api.url }}</a></dd>
+    <dt>Selector</dt><dd><code>{{ api.selector }}</code>{% if api.keep %} · keep <code>{{ api.keep }}</code>{% endif %}{% if api.drop %} · drop <code>{{ api.drop }}</code>{% endif %}{% if api.regex %} (regex){% endif %}</dd>
+    {% if card.field_names %}<dt>Fields</dt><dd>{{ card.field_names }}</dd>{% endif %}
+    {% if card.parts %}<dt>Changing parts</dt><dd>{{ card.parts }} · read with another value: <code>{{ card.json_url }}?{{ card.first_part }}=…</code></dd>{% endif %}
+    {% if api.login %}<dt>Sign-in</dt><dd>{{ api.login.name }}{% if api.login.last_error %} · <span class="pill failing">Failing</span>{% endif %}</dd>{% endif %}
+    <dt>Pages</dt><dd>{{ api.get_paging_display }}{% if api.paging != 'none' %}, up to {{ api.page_limit }}{% endif %}</dd>
+    <dt>Data</dt><dd>{% if latest %}{{ latest.row_count }} rows from {{ latest.pages }} page{{ latest.pages|pluralize }}, fetched {{ latest.fetched_at|timesince }} ago{% else %}none yet{% endif %}{% if api.skipped_runs %} · {{ api.skipped_runs }} crawl{{ api.skipped_runs|pluralize }} skipped because the page had not changed{% endif %}</dd>
+    {% if api.download %}<dt>Downloads</dt><dd>{{ card.files }} file{{ card.files|pluralize }} in <code>{{ downloads_dir }}/{{ api.name }}</code>{% if card.failed_files %} · {{ card.failed_files }} failed, retried next run{% endif %}</dd>{% endif %}
+    <dt>Next run</dt><dd>{% if api.next_run_at %}{{ api.next_run_at|date:"D j M, H:i" }}{% else %}not scheduled{% endif %}</dd>
+    <dt>Schedule</dt>
+    <dd>
+      <form class="row" method="post" action="{% url 'console-act' api.name 'schedule' %}">
+        {% csrf_token %}
+        <input type="text" name="schedule" value="{{ api.schedule }}" placeholder="on demand only" size="26" aria-label="Schedule for {{ api.name }}">
+        <button class="btn">Save</button>
+        <span class="muted small">Read as: {{ card.schedule_text }}</span>
+      </form>
+    </dd>
+  </dl>
+
+  <details>
+    <summary>Triggers and sign-in</summary>
+    <form class="options" method="post" action="{% url 'console-act' api.name 'options' %}">
+      {% csrf_token %}
+      <label><input type="checkbox" name="adaptive"{% if api.adaptive %} checked{% endif %}> <b>Adaptive frequency</b>: run less often while nothing changes (down to {{ adaptive_max }} times slower), back to the schedule as soon as something does. For "every …" schedules.</label>
+      <label><input type="checkbox" name="change_check"{% if api.change_check %} checked{% endif %}> <b>Change check</b>: before a scheduled crawl, ask the site whether the page changed, and skip the crawl if not. Not used together with a sign-in.</label>
+      <label><b>Crawl when this feed or sitemap changes</b> (RSS, Atom or sitemap address; looked at every {{ watch_minutes }} minutes)
+        <input type="text" name="watch" value="{{ api.watch_url }}" placeholder="https://example.com/feed.xml" size="50"></label>
+      <label><b>Sign in first</b>
+        <select name="login">
+          <option value="">no sign-in</option>
+          {% for name in login_names %}<option value="{{ name }}"{% if api.login and api.login.name == name %} selected{% endif %}>{{ name }}</option>{% endfor %}
+        </select></label>
+      <button class="btn">Save options</button>
+    </form>
+  </details>
+
+  <h3>Endpoints</h3>
+  <div class="endpoint"><b>JSON</b><code>{{ card.json_url }}</code><button class="btn" data-copy="{{ card.json_url }}">Copy</button><a class="btn" href="{{ card.json_url }}" target="_blank">Open</a></div>
+  <div class="endpoint"><b>CSV</b><code>{{ card.csv_url }}</code><button class="btn" data-copy="{{ card.csv_url }}">Copy</button><a class="btn" href="{{ card.csv_url }}" target="_blank">Open</a></div>
+  <div class="endpoint"><b>RSS</b><code>{{ card.rss_url }}</code><button class="btn" data-copy="{{ card.rss_url }}">Copy</button><a class="btn" href="{{ card.rss_url }}" target="_blank">Open</a></div>
+
+  <details>
+    <summary>Code snippets</summary>
+    <h3>Python</h3>
+<pre>import requests
+
+response = requests.get(
+    "{{ card.json_url }}",
+    headers={"X-API-Key": "YOUR_API_KEY"},
+    timeout=30,
+)
+response.raise_for_status()
+data = response.json()
+if data["stale"]:
+    print("Warning: source is failing, these rows are cached:", data["lastError"])
+for row in data["rows"]:
+    print(row)</pre>
+    <h3>curl</h3>
+<pre>curl -H "X-API-Key: YOUR_API_KEY" "{{ card.json_url }}"
+
+# Refresh in the background if the data is older than 10 minutes:
+curl -H "X-API-Key: YOUR_API_KEY" "{{ card.json_url }}?maxAge=600"</pre>
+    <h3>JavaScript</h3>
+<pre>const response = await fetch("{{ card.json_url }}", {
+  headers: { "X-API-Key": "YOUR_API_KEY" },
+});
+const { rows } = await response.json();</pre>
+    <h3>Feed readers and other tools that cannot send headers</h3>
+<pre>{{ card.rss_url }}?key=YOUR_API_KEY</pre>
+  </details>
+
+  {% if card.sample %}
+  <details>
+    <summary>First rows</summary>
+    <table>
+      <tr><th>Text</th><th>Link</th>{% if api.download %}<th>File</th>{% endif %}{% if card.field_names %}<th>{{ card.field_names }}</th>{% endif %}</tr>
+      {% for row in card.sample %}
+        <tr><td>{{ row.text }}</td><td>{{ row.url|default:row.image }}</td>{% if api.download %}<td>{{ row.file }}</td>{% endif %}{% if card.field_names %}<td>{% for field in api.extra_fields %}{% for name, value in row.items %}{% if name == field.name %}{{ value }}{% if not forloop.parentloop.last %} · {% endif %}{% endif %}{% endfor %}{% endfor %}</td>{% endif %}</tr>
+      {% endfor %}
+    </table>
+  </details>
+  {% endif %}
+</section>
+{% endwith %}
+{% empty %}
+<section class="card empty">
+  <h2>No APIs yet</h2>
+  <p class="muted" style="margin-top: 6px">Open a page in your browser, grab what you want with the SiteJanitor add-on,
+    then choose "Publish as an API". It will appear here.</p>
+</section>
+{% endfor %}
+{% endblock %}

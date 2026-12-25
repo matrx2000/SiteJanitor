@@ -1,0 +1,8 @@
+Django==6.1.4
+playwright==1.66.1
+paho-mqtt==2.2.0
+cryptography==51.0.1
+psycopg[binary]==3.3.11
+gunicorn==27.0.1
+whitenoise==6.12.0
+tzdata

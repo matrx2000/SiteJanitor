@@ -1,0 +1,11 @@
+{% extends "apis/base.html" %}
+{% block content %}
+<form class="card login" method="post" action="{% url 'console-login' %}">
+  {% csrf_token %}
+  <h1>Sign in</h1>
+  <p class="muted">Enter the server's API key. To see it, run this on the server:</p>
+  <pre>docker compose exec app python manage.py apikey</pre>
+  <input type="password" name="key" placeholder="API key" autocomplete="current-password" autofocus required>
+  <button class="btn primary" type="submit">Open the console</button>
+</form>
+{% endblock %}

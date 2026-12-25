@@ -1,0 +1,33 @@
+{
+  "name": "sitejanitor",
+  "description": "Pull clean data out of messy web pages: pick, filter, tidy, export.",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wxt -b firefox --mv3",
+    "dev:chrome": "wxt -b chrome",
+    "build": "npm run build:firefox && npm run build:chrome && npm run build:extractor",
+    "build:firefox": "wxt build -b firefox --mv3",
+    "build:chrome": "wxt build -b chrome",
+    "zip": "wxt zip -b firefox --mv3 && wxt zip -b chrome",
+    "icons": "node scripts/make-icons.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "postinstall": "wxt prepare",
+    "build:extractor": "vite build --config vite.extractor.config.ts"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@wxt-dev/module-react": "^1.2.2",
+    "happy-dom": "^21.0.4",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
+    "wxt": "^0.21.5"
+  }
+}

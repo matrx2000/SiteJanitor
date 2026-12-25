@@ -1,0 +1,187 @@
+# Start everything:   docker compose up -d --build
+# Stop:               docker compose down      (your data stays in ./data)
+# Without Node-RED:   docker compose up -d --build db app scheduler worker
+# More crawling power: docker compose up -d --scale worker=3
+#
+# The parts:
+#   db         PostgreSQL: APIs, results and the job queue
+#   app        the API and the web console
+#   scheduler  decides what is due and puts it in the queue (run exactly one)
+#   worker     takes jobs from the queue and crawls (run as many as you like)
+#   mqtt       events for Node-RED and your own programs
+#   nodered    your own flows on top of the data
+#
+# All data lives in plain folders next to this file, so you can look at it
+# on the machine that runs Docker:
+#   data/results/     latest result of every API (JSON and CSV); derived/ holds what flows wrote
+#   data/downloads/   files fetched by "download the linked files", one folder per API
+#   data/state/       generated keys, and the stored sign-in sessions of sites
+#   data/flow/        the flow key (the only key Node-RED gets to see)
+#   data/postgres/    the PostgreSQL database files
+#   data/mqtt/        the MQTT broker's stored messages
+#   data/nodered/     your Node-RED flows, and the editor password
+#
+# Node-RED guide: nodered/README.md
+
+# What the three SiteJanitor containers share: the image, the settings and
+# the data folders.
+x-sitejanitor: &sitejanitor
+  build: .
+  image: sitejanitor-server
+  restart: unless-stopped
+  init: true
+  environment: &sitejanitor-env
+    POSTGRES_HOST: db
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sitejanitor}
+    SITEJANITOR_API_KEY: ${SITEJANITOR_API_KEY:-}
+    SITEJANITOR_FLOW_KEY: ${SITEJANITOR_FLOW_KEY:-}
+    # Encrypts the passwords of recorded sign-ins. Empty = generated into
+    # data/state/login-key.txt. Lose it and the sign-ins must be recorded again.
+    SITEJANITOR_LOGIN_SECRET: ${SITEJANITOR_LOGIN_SECRET:-}
+    SITEJANITOR_TIME_ZONE: ${SITEJANITOR_TIME_ZONE:-UTC}
+    SITEJANITOR_ALLOWED_HOSTS: ${SITEJANITOR_ALLOWED_HOSTS:-*}
+    # Events for Node-RED and other listeners. The password is generated
+    # into data/state/mqtt-server-password.txt.
+    SITEJANITOR_MQTT_HOST: mqtt
+    SITEJANITOR_MQTT_USER: sitejanitor
+    # Fine-tuning; see .env.example.
+    SITEJANITOR_ADAPTIVE_MAX_FACTOR: ${SITEJANITOR_ADAPTIVE_MAX_FACTOR:-8}
+    SITEJANITOR_MAX_SKIP_HOURS: ${SITEJANITOR_MAX_SKIP_HOURS:-24}
+    SITEJANITOR_WATCH_SECONDS: ${SITEJANITOR_WATCH_SECONDS:-300}
+    SITEJANITOR_VARIANT_MAX_AGE: ${SITEJANITOR_VARIANT_MAX_AGE:-3600}
+    SITEJANITOR_JOB_TIMEOUT_SECONDS: ${SITEJANITOR_JOB_TIMEOUT_SECONDS:-1800}
+  volumes:
+    - ./data/state:/data/state
+    - ./data/results:/data/results
+    - ./data/downloads:/data/downloads
+    - ./data/flow:/data/flow
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: sitejanitor
+      POSTGRES_USER: sitejanitor
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sitejanitor}
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sitejanitor -d sitejanitor"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    # No "ports" on purpose: only the SiteJanitor containers can reach the database.
+
+  # The API and the web console. Prepares the database and generates the
+  # keys on first start, which is why the others wait for it.
+  app:
+    <<: *sitejanitor
+    command: ["web"]
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      # Local-only by default. Set SITEJANITOR_BIND in .env to open it up.
+      - "${SITEJANITOR_BIND:-127.0.0.1}:${SITEJANITOR_PORT:-8787}:8000"
+    healthcheck:
+      # Healthy once the keys exist and the web server answers.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  # Looks at schedules, watched feeds and stuck jobs, and fills the queue.
+  # Exactly one of these.
+  scheduler:
+    <<: *sitejanitor
+    command: ["scheduler"]
+    depends_on:
+      app:
+        condition: service_healthy
+
+  # Takes jobs from the queue and crawls with a headless browser.
+  # Any number of these: docker compose up -d --scale worker=3
+  worker:
+    <<: *sitejanitor
+    command: ["worker"]
+    depends_on:
+      app:
+        condition: service_healthy
+    # The headless browser needs more shared memory than Docker gives by default.
+    shm_size: 1gb
+
+  # MQTT broker: carries "new result" events from the app to Node-RED and to
+  # your own programs. Two users:
+  #   sitejanitor  the app; the only one allowed to publish results
+  #   flows        everyone else; password = the flow key; can only listen
+  mqtt:
+    image: eclipse-mosquitto:2.0
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy  # the app generates the two secrets used below
+    environment:
+      SITEJANITOR_FLOW_KEY: ${SITEJANITOR_FLOW_KEY:-}
+    # Builds the password file from the two secrets, then starts the broker.
+    # ("-c" below makes mosquitto_passwd start a fresh file on every start.)
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        server_password="$$(cat /sitejanitor-state/mqtt-server-password.txt)"
+        flow_key="$${SITEJANITOR_FLOW_KEY:-$$(cat /sitejanitor-flow/flow-key.txt)}"
+        cp /sitejanitor-mosquitto/mosquitto.conf /sitejanitor-mosquitto/acl.conf /mosquitto/config/
+        mosquitto_passwd -b -c /mosquitto/config/passwd sitejanitor "$$server_password"
+        mosquitto_passwd -b /mosquitto/config/passwd flows "$$flow_key"
+        chmod 0600 /mosquitto/config/passwd /mosquitto/config/acl.conf
+        chown -R mosquitto:mosquitto /mosquitto/config /mosquitto/data || true
+        exec mosquitto -c /mosquitto/config/mosquitto.conf
+    ports:
+      - "${SITEJANITOR_BIND:-127.0.0.1}:${MQTT_PORT:-1883}:1883"
+    volumes:
+      - ./mosquitto:/sitejanitor-mosquitto:ro
+      - ./data/state:/sitejanitor-state:ro
+      - ./data/flow:/sitejanitor-flow:ro
+      - ./data/mqtt:/mosquitto/data
+
+  # Makes data/nodered writable for Node-RED, which does not run as root.
+  nodered-init:
+    image: nodered/node-red:5
+    user: root
+    entrypoint: ["sh", "-c", "mkdir -p /data && (chown -R 1000:1000 /data || true)"]
+    volumes:
+      - ./data/nodered:/data
+
+  # Node-RED: your own flows on top of the data. It only ever listens and
+  # reads; it is not part of crawling, so a broken flow cannot stop a crawl.
+  nodered:
+    image: nodered/node-red:5
+    restart: unless-stopped
+    depends_on:
+      nodered-init:
+        condition: service_completed_successfully
+      app:
+        condition: service_healthy
+      mqtt:
+        condition: service_started
+    command: ["--settings", "/sitejanitor-nodered/settings.js"]
+    environment:
+      TZ: ${SITEJANITOR_TIME_ZONE:-UTC}
+      # What flows use to reach SiteJanitor (inside Docker's own network).
+      SITEJANITOR_URL: http://app:8000
+      SITEJANITOR_MQTT_HOST: mqtt
+      SITEJANITOR_MQTT_PORT: "1883"
+      SITEJANITOR_FLOW_KEY: ${SITEJANITOR_FLOW_KEY:-}
+      # Editor sign-in (user "admin"). Empty = generated into data/nodered/editor-password.txt.
+      NODE_RED_PASSWORD: ${NODE_RED_PASSWORD:-}
+      NODE_RED_ENABLE_PROJECTS: ${NODE_RED_ENABLE_PROJECTS:-false}
+    ports:
+      - "${SITEJANITOR_BIND:-127.0.0.1}:${NODE_RED_PORT:-1880}:1880"
+    volumes:
+      - ./data/nodered:/data
+      - ./nodered:/sitejanitor-nodered:ro
+      # Only the flow key: Node-RED never sees data/state, where the admin key is.
+      - ./data/flow:/sitejanitor-flow:ro

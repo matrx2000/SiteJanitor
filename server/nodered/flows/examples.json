@@ -1,0 +1,320 @@
+[
+    {
+        "id": "sj-examples",
+        "type": "tab",
+        "label": "SiteJanitor examples",
+        "disabled": false,
+        "info": "More patterns. Each does nothing until you put your own API names into its function node.\n\nThey use the \"SiteJanitor events\" MQTT connection from the starter flow."
+    },
+    {
+        "id": "sj-e1",
+        "type": "comment",
+        "z": "sj-examples",
+        "name": "A · Combine two APIs into one dataset",
+        "info": "Waits until it has seen a result of both APIs, then joins them and saves the outcome as a derived dataset.\n\nResults are retained on the broker, so after a restart the flow catches up by itself.",
+        "x": 250,
+        "y": 40,
+        "wires": []
+    },
+    {
+        "id": "sj-comb-in",
+        "type": "mqtt in",
+        "z": "sj-examples",
+        "name": "Latest result (any API)",
+        "topic": "sitejanitor/+/result",
+        "qos": "1",
+        "datatype": "json",
+        "broker": "sj-broker",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 170,
+        "y": 100,
+        "wires": [
+            [
+                "sj-comb"
+            ]
+        ]
+    },
+    {
+        "id": "sj-comb",
+        "type": "function",
+        "z": "sj-examples",
+        "name": "Combine (edit me)",
+        "func": "// Put the names of your two APIs here, and a name for the outcome.\nconst FIRST = 'first-api';\nconst SECOND = 'second-api';\nconst SAVE_AS = 'combined';\n\nconst result = msg.payload;\nif (result.name !== FIRST && result.name !== SECOND) {\n    return null;                       // some other API: not for this flow\n}\n\n// Remember the latest rows of each API between messages.\nconst seen = context.get('seen') || {};\nseen[result.name] = result.rows;\ncontext.set('seen', seen);\nif (!seen[FIRST] || !seen[SECOND]) {\n    node.status({ text: 'waiting for the other API' });\n    return null;\n}\n\n// Join: every row of FIRST, marked with whether SECOND has the same link.\nconst inSecond = new Set(seen[SECOND].map(row => row.url));\nconst rows = seen[FIRST].map(row => ({\n    title: row.text,\n    link: row.url,\n    alsoInSecond: inSecond.has(row.url),\n}));\n// Plus the rows only SECOND has.\nconst inFirst = new Set(seen[FIRST].map(row => row.url));\nfor (const row of seen[SECOND]) {\n    if (!inFirst.has(row.url)) {\n        rows.push({ title: row.text, link: row.url, onlyInSecond: true });\n    }\n}\nnode.status({ text: rows.length + ' rows' });\n\nmsg.method = 'PUT';\nmsg.url = env.get('SITEJANITOR_URL') + '/api/derived/' + SAVE_AS;\nmsg.headers = { 'X-API-Key': env.get('SITEJANITOR_FLOW_KEY'), 'Content-Type': 'application/json' };\nmsg.payload = { rows: rows, note: FIRST + ' combined with ' + SECOND };\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 430,
+        "y": 100,
+        "wires": [
+            [
+                "sj-comb-save"
+            ]
+        ]
+    },
+    {
+        "id": "sj-comb-save",
+        "type": "http request",
+        "z": "sj-examples",
+        "name": "Save to SiteJanitor",
+        "method": "use",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 670,
+        "y": 100,
+        "wires": [
+            [
+                "sj-comb-check"
+            ]
+        ]
+    },
+    {
+        "id": "sj-comb-check",
+        "type": "function",
+        "z": "sj-examples",
+        "name": "Check the answer",
+        "func": "// SiteJanitor answers with a status code and, when it refuses, the reason.\nif (msg.statusCode >= 300) {\n    const reason = (msg.payload && msg.payload.error) || 'no reason given';\n    node.error('SiteJanitor answered ' + msg.statusCode + ': ' + reason, msg);\n    return null;\n}\nmsg.payload = 'Saved ' + msg.payload.rowCount + ' rows as \"' + msg.payload.name + '\"';\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 880,
+        "y": 100,
+        "wires": [
+            [
+                "sj-comb-out"
+            ]
+        ]
+    },
+    {
+        "id": "sj-comb-out",
+        "type": "debug",
+        "z": "sj-examples",
+        "name": "Combined",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": true,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "payload",
+        "statusType": "auto",
+        "x": 1070,
+        "y": 100,
+        "wires": []
+    },
+    {
+        "id": "sj-e2",
+        "type": "comment",
+        "z": "sj-examples",
+        "name": "B · Chain: when one API has new rows, refresh another",
+        "info": "Reads the second API with `?maxAge=0`, which asks SiteJanitor to crawl it again in the background.\n\nSiteJanitor starts such a crawl at most once a minute per API, so a mistake here cannot make it crawl in a loop.",
+        "x": 250,
+        "y": 200,
+        "wires": []
+    },
+    {
+        "id": "sj-chain-in",
+        "type": "mqtt in",
+        "z": "sj-examples",
+        "name": "New rows (any API)",
+        "topic": "sitejanitor/+/new",
+        "qos": "1",
+        "datatype": "json",
+        "broker": "sj-broker",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 170,
+        "y": 260,
+        "wires": [
+            [
+                "sj-chain"
+            ]
+        ]
+    },
+    {
+        "id": "sj-chain",
+        "type": "function",
+        "z": "sj-examples",
+        "name": "Refresh the other API (edit me)",
+        "func": "const WHEN_THIS_HAS_NEW_ROWS = 'first-api';\nconst REFRESH_THIS = 'second-api';\n\nconst event = msg.payload;\nif (event.name !== WHEN_THIS_HAS_NEW_ROWS || event.replay) {\n    return null;\n}\nmsg.method = 'GET';\nmsg.url = env.get('SITEJANITOR_URL') + '/data/' + REFRESH_THIS + '.json?maxAge=0';\nmsg.headers = { 'X-API-Key': env.get('SITEJANITOR_FLOW_KEY') };\nmsg.payload = '';\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 450,
+        "y": 260,
+        "wires": [
+            [
+                "sj-chain-get"
+            ]
+        ]
+    },
+    {
+        "id": "sj-chain-get",
+        "type": "http request",
+        "z": "sj-examples",
+        "name": "Ask SiteJanitor",
+        "method": "use",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 700,
+        "y": 260,
+        "wires": [
+            [
+                "sj-chain-text"
+            ]
+        ]
+    },
+    {
+        "id": "sj-chain-text",
+        "type": "function",
+        "z": "sj-examples",
+        "name": "Sum up",
+        "func": "if (msg.statusCode >= 300) {\n    node.error('SiteJanitor answered ' + msg.statusCode + ': ' + ((msg.payload && msg.payload.error) || ''), msg);\n    return null;\n}\nmsg.payload = 'Asked for a fresh crawl of ' + msg.payload.name + ' (its data was ' + msg.payload.ageSeconds + ' s old)';\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 880,
+        "y": 260,
+        "wires": [
+            [
+                "sj-chain-out"
+            ]
+        ]
+    },
+    {
+        "id": "sj-chain-out",
+        "type": "debug",
+        "z": "sj-examples",
+        "name": "Chained",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": true,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "payload",
+        "statusType": "auto",
+        "x": 1070,
+        "y": 260,
+        "wires": []
+    },
+    {
+        "id": "sj-e3",
+        "type": "comment",
+        "z": "sj-examples",
+        "name": "C · Condition: tell me only when a new row matches",
+        "info": "Sends one message per matching row to the debug sidebar and to the MQTT topic `flows/alerts`, where your own programs can pick it up.\n\nReplace or extend the outputs with an email, Telegram or ntfy node.",
+        "x": 250,
+        "y": 360,
+        "wires": []
+    },
+    {
+        "id": "sj-cond-in",
+        "type": "mqtt in",
+        "z": "sj-examples",
+        "name": "New rows (any API)",
+        "topic": "sitejanitor/+/new",
+        "qos": "1",
+        "datatype": "json",
+        "broker": "sj-broker",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 170,
+        "y": 420,
+        "wires": [
+            [
+                "sj-cond"
+            ]
+        ]
+    },
+    {
+        "id": "sj-cond",
+        "type": "function",
+        "z": "sj-examples",
+        "name": "Only matching rows (edit me)",
+        "func": "// Which APIs to watch (empty list = all), and what to look for in the text.\nconst WATCH = [];\nconst PATTERN = /sale|discount|free/i;\n\nconst event = msg.payload;\nif (WATCH.length && !WATCH.includes(event.name)) {\n    return null;\n}\nconst hits = event.rows.filter(row => PATTERN.test(row.text));\n\n// One message per matching row.\nreturn [hits.map(row => ({\n    topic: 'flows/alerts',\n    payload: { api: event.name, text: row.text, url: row.url },\n}))];",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 440,
+        "y": 420,
+        "wires": [
+            [
+                "sj-cond-out",
+                "sj-cond-mqtt"
+            ]
+        ]
+    },
+    {
+        "id": "sj-cond-out",
+        "type": "debug",
+        "z": "sj-examples",
+        "name": "Match",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": true,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "payload",
+        "statusType": "auto",
+        "x": 680,
+        "y": 400,
+        "wires": []
+    },
+    {
+        "id": "sj-cond-mqtt",
+        "type": "mqtt out",
+        "z": "sj-examples",
+        "name": "flows/alerts",
+        "topic": "",
+        "qos": "1",
+        "retain": "false",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "sj-broker",
+        "x": 690,
+        "y": 460,
+        "wires": []
+    }
+]

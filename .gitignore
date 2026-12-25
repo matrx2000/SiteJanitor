@@ -1,0 +1,14 @@
+# add-on
+addon/node_modules/
+addon/builds/
+addon/.wxt/
+*.zip
+
+# server
+server/.venv/
+server/data/
+server/staticfiles/
+__pycache__/
+*.pyc
+.env
+db.sqlite3
