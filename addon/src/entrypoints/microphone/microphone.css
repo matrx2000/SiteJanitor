@@ -1,0 +1,59 @@
+/* The page that asks for the microphone, for dictation with Blurt. Colours come from the panel's styles. */
+html,
+body {
+  height: auto;
+}
+
+body {
+  background: var(--bg);
+}
+
+.mic-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 560px;
+  padding: 26px 28px;
+  margin: 8vh auto 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+
+.mic-page header {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.mic-page h1 {
+  margin: 0;
+  font-size: 19px;
+}
+
+.mic-page p {
+  margin: 0;
+}
+
+.mic-page .btn {
+  align-self: flex-start;
+}
+
+.mic-page .quiet {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mic-result {
+  padding: 10px 12px;
+  background: var(--accent-soft);
+  border-radius: 8px;
+}
+
+.mic-result.problem {
+  background: var(--danger-soft);
+}

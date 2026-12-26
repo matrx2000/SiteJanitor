@@ -168,7 +168,7 @@ A small local model makes mistakes: check the rows. Everything else is in the [m
 
 ### Dictating instead of typing (Firefox, with Blurt)
 
-If the separate add-on **Blurt** is installed (speech to text on your own computer), its microphone button appears in the panel on whichever text box has the cursor: the assistant's message box, a field's name, a filter. Hold the button and talk, or click it to start and again to stop; Blurt's key (`F8` unless you changed it) does the same, and `Esc` throws a recording away. The first time, Firefox asks whether SiteJanitor may use the microphone: allow it and leave *Remember this decision* ticked. SiteJanitor itself never listens; the sound stays inside Blurt. Without Blurt nothing changes. Details: [manual](docs/manual.md#215-dictating-with-blurt).
+If the separate add-on **Blurt** is installed (speech to text on your own computer), its microphone button appears in the panel on whichever text box has the cursor: the assistant's message box, a field's name, a filter. Hold the button and talk, or click it to start and again to stop; Blurt's key (`F8` unless you changed it) does the same, and `Esc` throws a recording away. The first time, a SiteJanitor page opens in a tab: press **Allow the microphone** there and leave *Remember this decision* ticked in Firefox's question, then press the microphone button again. SiteJanitor itself never listens; the sound stays inside Blurt. Without Blurt nothing changes. Details: [manual](docs/manual.md#215-dictating-with-blurt).
 
 ---
 
@@ -437,6 +437,7 @@ The icon is one drawing, `addon/public/icon/icon.svg`. `npm run icons` makes the
 | `src/entrypoints/content.ts` | Runs inside the page: picking, outlines, erasing, recording a sign-in, and the assistant's cursor with its clicks, typing and scrolling. |
 | `src/entrypoints/sidepanel/` | The panel (React): `Extract`, `Fields`, `Download`, `Publish`, `Clean`, `Logins`, `Assistant`. `chat.ts` keeps the assistant's conversation and connects its tools to the panel; `consent.tsx` asks you before the assistant runs code on the page, uses its mouse or keyboard, searches the internet or opens a tab; `attach.ts` reads attached pictures and recordings, and makes screenshots the size the model gets. |
 | `src/lib/blurt.ts`, `src/entrypoints/sidepanel/BlurtMic.tsx` | Dictation with the Blurt add-on (Firefox): the panel shows Blurt's microphone button, a page of Blurt's in a frame, on the text box in use, and types in the text the frame hands over. `blurt.ts` holds the messages the two exchange, the key and the spacing rules. |
+| `src/entrypoints/microphone/` | The page (`microphone.html`) on which Firefox is asked to allow SiteJanitor the microphone, for dictation with Blurt. |
 | `src/entrypoints/help/` | The built-in guide (`help.html`), opened by the **?** icon. `reference.tsx` and `examples.tsx` hold the text; `mocks.tsx` draws the pictures of the panel from the panel's own styles and icons. |
 | `src/entrypoints/background/` | Opens the panel when the toolbar button is clicked (`index.ts`), and runs the download queue (`downloads.ts`; its rules are in `src/lib/downloads.ts`). |
 | `public/icon/` | The icon: `icon.svg` (the drawing) and the PNG sizes made from it. |

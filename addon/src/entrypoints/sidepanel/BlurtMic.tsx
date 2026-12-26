@@ -16,6 +16,8 @@ interface Note {
   problem?: boolean;
   /** Offers to open Blurt's settings. */
   settings?: boolean;
+  /** Offers to open the page that asks for the microphone. */
+  microphone?: boolean;
   /** Spoken words that could not be put anywhere; offered for copying. */
   copy?: string;
   /** Stays until something else replaces it. */
@@ -29,6 +31,8 @@ const SIZE = 26;
 /** On a text box narrower than this the button would cover what is typed; the key still works there. */
 const NARROW = 120;
 const NOTE_MS = 6000;
+
+const openMicrophonePage = () => void browser.tabs.create({ url: browser.runtime.getURL('/microphone.html') }).catch(() => {});
 
 function fieldFrom(element: unknown): Field | null {
   if (element instanceof HTMLTextAreaElement) return takesDictation('textarea', element.readOnly, element.disabled) ? element : null;
@@ -55,7 +59,8 @@ export function BlurtMic() {
   const settings = useRef<{ key: BlurtKey | null; buttons: boolean } | null>(null);
   /** The dictation key is down. */
   const keyHeld = useRef(false);
-  const asking = useRef(false);
+  /** The page that asks for the microphone has been opened once since the panel was opened. */
+  const shownPage = useRef(false);
 
   // Is Blurt there? It answers with the address of its button page.
   useEffect(() => {
@@ -112,25 +117,20 @@ export function BlurtMic() {
   }, [note]);
 
   /**
-   * Firefox decides about the microphone by the panel around the button, not by Blurt. So the panel
-   * asks for it, once, and lets go of it at once; the listening itself happens in Blurt's frame.
+   * Firefox decides about the microphone by the panel around the button, not by Blurt, so SiteJanitor
+   * has to be allowed it. That is asked on a page of its own in a tab (entrypoints/microphone): asked
+   * from this panel, Firefox's question did not reach the user.
    */
-  const askMicrophone = useCallback(async () => {
-    if (asking.current) return;
-    asking.current = true;
-    say('Firefox asks whether SiteJanitor may use the microphone. Allow it, and leave “Remember this decision” ticked. Blurt listens through this panel.', { stays: true });
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      for (const track of stream.getTracks()) track.stop();
-      say('The microphone is allowed. Press the microphone button or the key again and talk.');
-      post({ blurt: 'allowed' });
-    } catch (error) {
-      const missing = error instanceof DOMException && (error.name === 'NotFoundError' || error.name === 'OverconstrainedError');
-      say(missing ? 'No microphone was found.' : 'The microphone was not allowed, so Blurt cannot listen in this panel.', { problem: true });
-    } finally {
-      asking.current = false;
-    }
-  }, [post, say]);
+  const needMicrophone = useCallback(() => {
+    say('Firefox has not allowed SiteJanitor the microphone yet, and Blurt listens through this panel. Allow it once on the page that opens, then press the microphone button again.', {
+      microphone: true,
+      stays: true,
+    });
+    // By itself only once: after that the note's button opens the page.
+    if (shownPage.current) return;
+    shownPage.current = true;
+    openMicrophonePage();
+  }, [say]);
 
   /** Types the spoken words into the text box, at the cursor. False if the box is gone. */
   const insert = useCallback((spoken: string): boolean => {
@@ -177,7 +177,7 @@ export function BlurtMic() {
           if (!insert(message.text)) say('The text box is gone. This is what you said:', { copy: message.text, stays: true });
           break;
         case 'problem':
-          if (message.problem === 'mic-permission') void askMicrophone();
+          if (message.problem === 'mic-permission') needMicrophone();
           else if (message.problem === 'empty') say('Nothing was heard.');
           else say(message.message, { problem: true, settings: message.problem === 'no-model', stays: message.problem === 'mic-not-kept' });
           break;
@@ -185,7 +185,7 @@ export function BlurtMic() {
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [address, askMicrophone, insert, place, say]);
+  }, [address, needMicrophone, insert, place, say]);
 
   // Which text box is in use, and the dictation key.
   useEffect(() => {
@@ -289,6 +289,7 @@ export function BlurtMic() {
             </button>
           )}
           {note.settings && <button onClick={() => post({ blurt: 'settings' })}>Blurt settings</button>}
+          {note.microphone && <button onClick={openMicrophonePage}>Allow the microphone…</button>}
           {note.stays && <button onClick={() => setNote(null)}>Close</button>}
         </div>
       )}

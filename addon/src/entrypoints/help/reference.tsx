@@ -1099,8 +1099,9 @@ https://shop.example/p/2`}</Code>
             <kbd>Esc</kbd> throws a recording away.
           </p>
           <p>
-            The first time, Firefox asks whether SiteJanitor may use the microphone: allow it and leave{' '}
-            <Ui>Remember this decision</Ui> ticked. SiteJanitor does not listen itself; the sound stays inside
+            The first time, a SiteJanitor page opens in a tab: press <Ui>Allow the microphone</Ui> there and leave{' '}
+            <Ui>Remember this decision</Ui> ticked in Firefox&apos;s question, then press the microphone button again.
+            SiteJanitor does not listen itself; the sound stays inside
             Blurt&apos;s button, and the panel gets the text. Without Blurt, nothing changes.
           </p>
         </Split>

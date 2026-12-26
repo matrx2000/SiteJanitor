@@ -612,7 +612,7 @@ With Blurt installed, the panel's text boxes take dictation:
 2. **Hold** the button and talk, and let go when done. Or **click** it to start, and click again to stop. Blurt's dictation key (`F8` unless you changed it in Blurt's settings) does the same while the cursor is in the box.
 3. The words are typed in where the cursor is. `Esc` throws a recording away.
 
-**The first time**, Firefox asks *Allow SiteJanitor to use your microphone?* Allow it and leave *Remember this decision* ticked, then press the button again. Firefox decides about the microphone by the panel the button sits in, so the question names SiteJanitor. SiteJanitor opens the microphone for that one question only and lets go of it at once. All listening happens inside Blurt's button, which is a small page of Blurt's shown in the panel; SiteJanitor gets the finished text and nothing else.
+**The first time**, the button only blinks, and a SiteJanitor page opens in a new tab: *Microphone for dictation*. Press **Allow the microphone** there. Firefox asks *Allow SiteJanitor to use your microphone?*: allow it and leave *Remember this decision* ticked. Close the tab and press the microphone button again. Firefox decides about the microphone by the panel the button sits in, so the question names SiteJanitor. SiteJanitor opens the microphone for that one question only and lets go of it at once. (The question is asked on a page in a tab because, asked from the side panel, it did not appear.) All listening happens inside Blurt's button, which is a small page of Blurt's shown in the panel; SiteJanitor gets the finished text and nothing else.
 
 Good to know:
 
@@ -1211,7 +1211,8 @@ Most of these can be changed; see [Settings](#33-settings).
 | *Nothing like that on this page* | The selector matches nothing here. Try the refresh icon if the page loads content late. |
 | *Nothing left after tidying* | Keep or Drop removed everything. Loosen them. |
 | No microphone button in the panel's text boxes | Blurt is not installed or is switched off, was installed after the panel was opened (close the panel and open it again), its buttons are switched off in its settings, or the browser is not Firefox. See [2.15](#215-dictating-with-blurt). |
-| *Firefox did not keep the microphone permission* | *Remember this decision* was not ticked. Close the panel, open it again, press the microphone button and leave the box ticked when you allow. |
+| The microphone button only blinks | Firefox has not allowed SiteJanitor the microphone. A note in the panel says so; press *Allow the microphone…* in it and follow the page that opens. See [2.15](#215-dictating-with-blurt). |
+| *Firefox allowed it for this tab only* (on the microphone page) | *Remember this decision* was not ticked. Reload that page (F5), press the button again and leave the box ticked. |
 | *The speech model … has not been downloaded yet* | Press *Blurt settings* in the note and download a model there. |
 | A field is empty in some rows | Those items do not have the value, or have it somewhere else. Open the field and adjust *Where inside the item*. |
 | *The page cannot use one of these fields* | A field's selector or *Only part* pattern is not valid. |
