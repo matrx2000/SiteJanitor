@@ -12,6 +12,8 @@ SiteJanitor has two parts:
 
 The add-on works on its own. The server is only needed for "Publish as an API".
 
+This page is the quick start. The [manual](docs/manual.md) explains every control and setting, and the [use cases](docs/use-cases.md) walk through 23 worked examples.
+
 ```
 SiteJanitor/
 ├─ addon/
@@ -82,6 +84,8 @@ It stays installed across restarts. After a rebuild, press the reload arrow on i
 7. **Sign-ins** tab: record how you sign in to a site, so the server can read pages that need an account. See [Pages that need a sign-in](#pages-that-need-a-sign-in).
 
 *Save as recipe* remembers a setup for next time, fields included.
+
+The **?** icon in the panel's header opens the built-in guide in a new tab: a tour of the panel and 15 worked examples, with pictures of what to click. It is part of the add-on and works offline.
 
 ### Fields
 
@@ -351,16 +355,21 @@ npm run dev:chrome   # Chrome with live reload
 npm test             # unit tests
 npm run typecheck
 npm run build        # builds/firefox, builds/chrome, and server/apis/extractor.js
+npm run icons        # after changing the icon: the PNG sizes and the server's copy
 ```
 
 `server/apis/extractor.js` is generated from `addon/src/lib`. The server runs it inside its headless browser, so it finds exactly the rows the add-on shows. After changing extraction or filter code, run `npm run build` and rebuild the server image.
+
+The icon is one drawing, `addon/public/icon/icon.svg`. `npm run icons` makes the toolbar PNGs next to it and copies it to `server/apis/static/apis/icon.svg` for the console. Edit only the file in `addon/`.
 
 | Where | What |
 |---|---|
 | `src/lib/` | Plain logic with no browser APIs: selectors, extraction, fields, filters, export, HTML cleaning. Unit tested. |
 | `src/entrypoints/content.ts` | Runs inside the page: picking, outlines, erasing, recording a sign-in. |
 | `src/entrypoints/sidepanel/` | The panel (React): `Extract`, `Fields`, `Publish`, `Clean`, `Logins`. |
+| `src/entrypoints/help/` | The built-in guide (`help.html`), opened by the **?** icon. `reference.tsx` and `examples.tsx` hold the text; `mocks.tsx` draws the pictures of the panel from the panel's own styles and icons. |
 | `src/entrypoints/background.ts` | Opens the panel when the toolbar button is clicked. |
+| `public/icon/` | The icon: `icon.svg` (the drawing) and the PNG sizes made from it. |
 
 ### Server without Docker
 

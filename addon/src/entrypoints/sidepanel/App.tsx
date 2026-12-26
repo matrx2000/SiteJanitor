@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { DEFAULT_CLEAN } from '@/lib/clean';
 import type { CleanOptions } from '@/lib/types';
-import { hasAllSites, removeAllSites, requestAllSites } from './bridge';
+import { hasAllSites, openHelp, removeAllSites, requestAllSites } from './bridge';
 import { Blocked } from './Blocked';
 import { Clean } from './Clean';
 import { Extract } from './Extract';
 import { Icon } from './Icon';
 import { Logins } from './Logins';
+import { Logo } from './Logo';
 import { useRecipes } from './recipes';
 import { useSession } from './session';
 
@@ -56,9 +57,7 @@ export function App() {
     <div className="app">
       <header className="top">
         <div className="brand">
-          <span className="logo">
-            <Icon name="sparkle" filled size={13} />
-          </span>
+          <Logo />
           <span className="brand-name">SiteJanitor</span>
           {session.page && (
             <span className="host" title={session.page.url}>
@@ -72,6 +71,9 @@ export function App() {
             onClick={() => setAccessOpen(!accessOpen)}
           >
             <Icon name="shield" />
+          </button>
+          <button className="icon-btn" title="How to use SiteJanitor, with examples" onClick={() => void openHelp()}>
+            <Icon name="help" />
           </button>
         </div>
 

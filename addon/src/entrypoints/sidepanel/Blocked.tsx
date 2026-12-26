@@ -1,4 +1,6 @@
+import { openHelp } from './bridge';
 import { Icon } from './Icon';
+import { Logo } from './Logo';
 
 /** Shown when SiteJanitor has not been let into the current page (yet). */
 export function Blocked({ protectedPage, onAllowAll }: { protectedPage: boolean; onAllowAll: () => void }) {
@@ -25,7 +27,7 @@ export function Blocked({ protectedPage, onAllowAll }: { protectedPage: boolean;
           <Icon name="puzzle" size={15} />
         </span>
         <span className="mock-icon ours">
-          <Icon name="sparkle" filled size={13} />
+          <Logo size={24} />
         </span>
       </div>
       <h2>Click the SiteJanitor button to start</h2>
@@ -43,6 +45,9 @@ export function Blocked({ protectedPage, onAllowAll }: { protectedPage: boolean;
           Allow on every site
         </button>
       </div>
+      <button className="linkish" onClick={() => void openHelp()}>
+        <Icon name="help" size={13} /> New here? Open the guide, with examples
+      </button>
     </section>
   );
 }

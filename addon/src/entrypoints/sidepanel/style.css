@@ -105,13 +105,8 @@ button:disabled {
 }
 
 .logo {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  color: #fff;
-  background: #0d9488;
+  display: block;
+  flex: none;
 }
 
 .brand-name {
@@ -834,8 +829,6 @@ input[type='checkbox'] {
 }
 
 .mock-icon.ours {
-  color: #fff;
-  background: #0d9488;
   box-shadow: 0 0 0 4px var(--accent-soft);
   animation: nudge 1.8s ease-in-out infinite;
 }

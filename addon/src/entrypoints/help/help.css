@@ -1,0 +1,702 @@
+/*
+ * The guide page. Loaded after the panel's style.css, which supplies the
+ * colours and everything the pictures of the panel are made of. Classes of
+ * the guide itself start with "h-", so they never collide with the panel's.
+ */
+
+html,
+body,
+#root {
+  height: auto;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 64px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+body {
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+/* ── Frame ─────────────────────────────────────────────────────────────── */
+
+.h-top {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  height: 48px;
+  padding: 0 20px;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+}
+
+.h-top-title {
+  padding-left: 10px;
+  color: var(--muted);
+  border-left: 1px solid var(--line);
+}
+
+.h-layout {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  max-width: 1240px;
+  margin: 0 auto;
+}
+
+.h-menu {
+  position: sticky;
+  top: 48px;
+  align-self: start;
+  max-height: calc(100vh - 48px);
+  padding: 22px 12px 40px 20px;
+  overflow-y: auto;
+  font-size: 13px;
+}
+
+.h-menu-group + .h-menu-group {
+  margin-top: 18px;
+}
+
+.h-menu-title {
+  padding: 0 10px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--faint);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.h-menu a {
+  display: block;
+  padding: 4px 10px;
+  overflow: hidden;
+  color: var(--muted);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-left: 2px solid transparent;
+  border-radius: 0 6px 6px 0;
+}
+
+.h-menu a:hover {
+  color: var(--text);
+  background: var(--field);
+}
+
+.h-menu a[aria-current='true'] {
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-left-color: var(--accent);
+}
+
+.h-doc {
+  min-width: 0;
+  padding: 28px 32px 120px;
+}
+
+/* ── Text ──────────────────────────────────────────────────────────────── */
+
+.h-hero {
+  padding: 30px 32px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+
+.h-hero h1 {
+  margin: 0 0 8px;
+  font-size: 30px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.h-hero p {
+  max-width: 62ch;
+  margin: 0;
+  font-size: 16px;
+  color: var(--muted);
+}
+
+.h-hero-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.h-hero-links .btn {
+  padding: 8px 14px;
+  font-size: 14px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.h-hero-links .btn.primary {
+  color: var(--accent-ink);
+}
+
+.h-section {
+  margin-top: 56px;
+}
+
+.h-doc h2 {
+  display: block;
+  margin: 0 0 6px;
+  font-size: 24px;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+
+.h-doc h3 {
+  margin: 26px 0 6px;
+  font-size: 16px;
+}
+
+.h-split-text > h3:first-child {
+  margin-top: 0;
+}
+
+.h-doc p {
+  margin: 0 0 12px;
+}
+
+.h-lead {
+  max-width: 70ch;
+  margin-bottom: 20px !important;
+  font-size: 16px;
+  color: var(--muted);
+}
+
+.h-doc a:not(.btn):not(.h-card) {
+  color: var(--accent);
+  text-underline-offset: 2px;
+}
+
+.h-doc ul,
+.h-doc ol {
+  margin: 0 0 12px;
+  padding-left: 22px;
+}
+
+.h-doc li + li {
+  margin-top: 5px;
+}
+
+.h-doc code {
+  padding: 1px 5px;
+  font: 0.87em ui-monospace, Consolas, monospace;
+  overflow-wrap: anywhere;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+
+.h-doc kbd {
+  font-size: 12px;
+}
+
+/* The name of a control, drawn like a small button. */
+.h-ui {
+  padding: 1px 7px;
+  font-size: 0.87em;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: var(--shadow);
+}
+
+.h-note,
+.h-foot {
+  padding: 10px 14px;
+  font-size: 14px;
+  background: var(--amber-soft);
+  border-radius: 9px;
+}
+
+.h-foot {
+  margin-top: 28px !important;
+  color: var(--muted);
+  background: var(--field);
+}
+
+.h-steps {
+  padding-left: 0 !important;
+  list-style: none;
+  counter-reset: h-step;
+}
+
+.h-steps > li {
+  position: relative;
+  padding-left: 34px;
+  counter-increment: h-step;
+}
+
+.h-steps > li + li {
+  margin-top: 10px;
+}
+
+.h-steps > li::before {
+  position: absolute;
+  top: 1px;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+  content: counter(h-step);
+  background: var(--accent-soft);
+  border-radius: 50%;
+}
+
+.h-code {
+  margin: 8px 0 12px;
+  padding: 10px 12px;
+  overflow-x: auto;
+  font: 12.5px/1.5 ui-monospace, Consolas, monospace;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.h-columns {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: 0 16px;
+}
+
+/* ── Tables ────────────────────────────────────────────────────────────── */
+
+.h-doc table {
+  width: 100%;
+  margin: 0 0 14px;
+  font-size: 14px;
+  border-spacing: 0;
+  border-collapse: separate;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.h-doc th,
+.h-doc td {
+  padding: 8px 12px;
+  text-align: left;
+  vertical-align: top;
+  border-top: 1px solid var(--line);
+}
+
+.h-doc tr:first-child > th,
+.h-doc tr:first-child > td {
+  border-top: 0;
+}
+
+.h-doc tbody th {
+  width: 34%;
+  font-weight: 600;
+}
+
+.h-doc thead th {
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--field);
+}
+
+.h-doc thead + tbody tr:first-child > th,
+.h-doc thead + tbody tr:first-child > td {
+  border-top: 1px solid var(--line);
+}
+
+.h-doc thead tr:first-child th:first-child {
+  border-top-left-radius: 9px;
+}
+
+.h-doc thead tr:first-child th:last-child {
+  border-top-right-radius: 9px;
+}
+
+.h-problems td:first-child {
+  width: 34%;
+}
+
+/* ── Text beside a picture ─────────────────────────────────────────────── */
+
+.h-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 28px;
+  align-items: start;
+}
+
+.h-split-picture {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.h-figure {
+  margin: 0;
+}
+
+.h-figure figcaption {
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+  text-align: center;
+}
+
+/* ── Pictures of the panel ─────────────────────────────────────────────── */
+
+.h-mock {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  font-size: 13px;
+  line-height: 1.45;
+  user-select: none;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 6px 22px rgba(16, 24, 40, 0.08);
+}
+
+/* Inside a picture the panel's own rules apply again, not the guide's. */
+.h-doc .h-mock p {
+  margin: 0;
+}
+
+.h-doc .h-mock ul,
+.h-doc .h-mock ol {
+  margin: 0;
+}
+
+.h-doc .h-mock .rows {
+  max-height: none;
+  min-height: 0;
+  padding: 0;
+}
+
+.h-doc .h-mock .steps {
+  padding-left: 22px;
+}
+
+.h-doc .h-mock li + li {
+  margin-top: 0;
+}
+
+.h-doc .h-mock .rows li {
+  cursor: default;
+}
+
+.h-doc .h-mock code {
+  padding: 4px 8px;
+  font: 11px ui-monospace, Consolas, monospace;
+  overflow-wrap: normal;
+  border-radius: 6px;
+}
+
+.h-mock button {
+  cursor: default;
+}
+
+.h-mock-title {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-weight: 700;
+}
+
+.h-mock-title > svg {
+  color: var(--accent);
+}
+
+.h-mock-summary {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.h-mock-top {
+  padding: 10px 12px 0;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.h-mock-top .tabs button {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.h-mock-bar {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.h-mock-field,
+.h-mock-fields {
+  margin-bottom: 0;
+}
+
+.h-toolbar {
+  width: auto;
+  margin: 0;
+}
+
+/* A sketch of a web page while picking. */
+.h-page {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 26px 14px 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.h-page-item {
+  position: relative;
+  height: 30px;
+  background: rgba(13, 148, 136, 0.1);
+  border: 2px solid rgba(13, 148, 136, 0.55);
+  border-radius: 4px;
+}
+
+.h-page-target {
+  background: rgba(13, 148, 136, 0.2);
+  border-color: rgb(13, 148, 136);
+}
+
+.h-page-label {
+  position: absolute;
+  top: -24px;
+  left: -2px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  color: #fff;
+  white-space: nowrap;
+  background: rgb(13, 148, 136);
+  border-radius: 4px;
+}
+
+/* ── The four steps ────────────────────────────────────────────────────── */
+
+.h-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.h-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px;
+  font-size: 14px;
+  color: var(--muted);
+  text-decoration: none;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+
+.h-card:hover {
+  border-color: var(--accent);
+}
+
+.h-card b {
+  font-size: 16px;
+  color: var(--text);
+}
+
+.h-num {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-radius: 50%;
+}
+
+/* ── Examples ──────────────────────────────────────────────────────────── */
+
+.h-example {
+  margin-top: 18px;
+  padding: 22px 24px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+
+.h-example > header {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.h-example > header h3 {
+  margin: 0;
+  font-size: 19px;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.h-needs {
+  padding: 1px 9px;
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+  white-space: nowrap;
+  background: var(--accent-soft);
+  border-radius: 999px;
+}
+
+.h-situation {
+  max-width: 75ch;
+  margin-bottom: 18px !important;
+  color: var(--muted);
+}
+
+.h-result {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 18px;
+  padding: 12px 14px;
+  background: var(--accent-soft);
+  border-radius: 10px;
+}
+
+.h-result > b {
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.h-result .h-code {
+  margin-bottom: 4px;
+  background: var(--card);
+}
+
+.h-result .h-code:last-child {
+  margin-bottom: 0;
+}
+
+.h-tips {
+  margin: 14px 0 0 !important;
+  padding-left: 20px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+/* ── Narrow windows ────────────────────────────────────────────────────── */
+
+@media (max-width: 1020px) {
+  .h-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .h-split-picture {
+    max-width: 360px;
+  }
+
+  .h-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .h-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The menu becomes a table of contents above the text, in two columns. */
+  .h-menu {
+    position: static;
+    max-height: none;
+    padding: 14px 16px 0;
+    columns: 2;
+    column-gap: 18px;
+  }
+
+  .h-menu-group {
+    break-inside: avoid;
+  }
+
+  .h-menu-group + .h-menu-group {
+    margin-top: 0;
+    padding-top: 12px;
+  }
+
+  .h-doc {
+    padding: 18px 16px 80px;
+  }
+
+  .h-hero {
+    padding: 22px 20px;
+  }
+
+  .h-hero h1 {
+    font-size: 24px;
+  }
+
+  .h-example {
+    padding: 18px 16px;
+  }
+
+  .h-columns,
+  .h-result {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .h-doc tbody th {
+    width: 40%;
+  }
+}
+
+@media print {
+  .h-top,
+  .h-menu {
+    display: none;
+  }
+
+  .h-layout {
+    display: block;
+  }
+
+  .h-example,
+  .h-figure,
+  .h-doc table {
+    break-inside: avoid;
+  }
+}

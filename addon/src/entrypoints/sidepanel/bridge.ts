@@ -81,6 +81,13 @@ export async function saveFile(name: string, text: string, mime: string): Promis
   return filename;
 }
 
+/**
+ * Open the guide that comes with the add-on (entrypoints/help) in a normal tab,
+ * at one of its parts if `part` names one, e.g. "fields".
+ */
+export const openHelp = (part = '') =>
+  browser.tabs.create({ url: browser.runtime.getURL('/help.html') + (part ? `#${part}` : '') }).catch(() => {});
+
 const ALL_SITES = { origins: ['<all_urls>'] };
 
 export const hasAllSites = () => browser.permissions.contains(ALL_SITES).catch(() => false);
