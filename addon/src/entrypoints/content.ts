@@ -1,6 +1,7 @@
 import { browser, defineContentScript } from '#imports';
 import { byteLength, cleanHtml, OWN_UI } from '@/lib/clean';
 import { elementToRow, fieldValue } from '@/lib/extract';
+import { findText, htmlOf, outline, probe, selectionReport } from '@/lib/inspect';
 import { chosen, relativeSelector, similarSelectors, suggestFieldName, uniqueSelector } from '@/lib/selector';
 import type {
   Field,
@@ -20,7 +21,8 @@ import type {
  *
  * It is not installed on any site ahead of time: the side panel injects it
  * into the current tab on demand. It only ever answers the side panel; it
- * never contacts the network.
+ * never contacts the network. (The assistant's questions about the page are
+ * answered here too, but it is the side panel that talks to the model.)
  */
 export default defineContentScript({
   registration: 'runtime',
@@ -435,6 +437,25 @@ function start() {
       }
       case 'getHtml':
         return { html: cleanHtml(document, message.options) };
+      case 'inspect':
+        return selectionReport(elements.filter((el) => el.isConnected), message.budget);
+      case 'outline':
+        return outline(document);
+      case 'probe':
+        return probe(document, message.selector, message.limit);
+      case 'html':
+        return htmlOf(document, message.selector, message.index, message.budget);
+      case 'findText':
+        return findText(document, message.text, elements, message.limit);
+      case 'eraseSelector': {
+        const found = query(message.selector);
+        if (!found) return { error: 'bad-selector' };
+        const before = erasedCount();
+        setMarks([]);
+        setHover(null);
+        erase(found);
+        return { erased: erasedCount() - before };
+      }
     }
   }
 

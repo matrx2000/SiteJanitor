@@ -16,10 +16,14 @@ export default defineConfig({
     description: 'Pull clean data out of messy web pages: pick, filter, tidy, export.',
 
     // Deliberately small. No access to any site until you click the toolbar
-    // button on it ("activeTab"). Nothing here talks to the network.
-    permissions: ['activeTab', 'scripting', 'storage', 'downloads'],
+    // button on it ("activeTab"). The add-on only talks to the two addresses
+    // you give it: your SiteJanitor server, and the model the assistant uses.
+    // "declarativeNetRequestWithHostAccess" is for the latter: see passAsLocal
+    // in sidepanel/bridge.ts.
+    permissions: ['activeTab', 'scripting', 'storage', 'downloads', 'declarativeNetRequestWithHostAccess'],
 
-    // Only requested if you choose "On every site, automatically" in the panel.
+    // Only requested when you ask for it: "On every site, automatically" in
+    // the panel, or the address of the assistant's model when you connect it.
     optional_host_permissions: ['<all_urls>'],
 
     action: {

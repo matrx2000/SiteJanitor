@@ -25,6 +25,7 @@ const MENU: { title: string; items: [id: string, label: string][] }[] = [
       ['download', 'Download the files'],
       ['recipes', 'Recipes'],
       ['clean', 'Clean page'],
+      ['assistant', 'Assistant'],
     ],
   },
   {

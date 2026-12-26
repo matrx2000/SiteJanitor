@@ -1,14 +1,10 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { flatten } from '@/lib/extract';
+import { FIELD_NAME as NAME, MAX_FIELDS, RESERVED_FIELD_NAMES as RESERVED } from '@/lib/selector';
 import type { Field, FieldPick, Take } from '@/lib/types';
 import { copyText } from './bridge';
 import { Icon } from './Icon';
 import type { Session } from './session';
-
-const MAX_FIELDS = 20;
-const NAME = /^[a-z][a-z0-9_]{0,29}$/;
-/** Every row already has these, so a field cannot be called the same. */
-const RESERVED = ['text', 'url', 'image', 'file', 'key', 'id'];
 
 const TAKES: { take: Take; label: string }[] = [
   { take: 'text', label: 'Its text' },

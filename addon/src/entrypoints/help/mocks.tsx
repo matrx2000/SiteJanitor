@@ -49,7 +49,7 @@ export function MockToolbar() {
 }
 
 /** The panel's header and tabs. */
-export function MockHeader({ tab = 'extract' }: { tab?: 'extract' | 'clean' | 'logins' }) {
+export function MockHeader({ tab = 'extract' }: { tab?: 'extract' | 'clean' | 'logins' | 'assistant' }) {
   return (
     <div className="h-mock-top">
       <div className="brand">
@@ -63,16 +63,12 @@ export function MockHeader({ tab = 'extract' }: { tab?: 'extract' | 'clean' | 'l
           <Icon name="help" />
         </span>
       </div>
+      {/* As in a panel of ordinary width: four tabs fit without their icons. */}
       <div className="tabs">
-        <button aria-selected={tab === 'extract'}>
-          <Icon name="list" /> Extract data
-        </button>
-        <button aria-selected={tab === 'clean'}>
-          <Icon name="eraser" /> Clean page
-        </button>
-        <button aria-selected={tab === 'logins'}>
-          <Icon name="key" /> Sign-ins
-        </button>
+        <button aria-selected={tab === 'extract'}>Extract data</button>
+        <button aria-selected={tab === 'clean'}>Clean page</button>
+        <button aria-selected={tab === 'logins'}>Sign-ins</button>
+        <button aria-selected={tab === 'assistant'}>Assistant</button>
       </div>
     </div>
   );
@@ -458,6 +454,117 @@ export function MockClean({
           <span className="arrow">→</span>
           <strong>{after}</strong>
           <span className="badge">{smaller}% smaller</span>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** The "Assistant" tab: connecting a model. */
+export function MockModel({ model = 'qwen3:14b' }: { model?: string }) {
+  return (
+    <div className="card">
+      <Title>
+        <Icon name="chat" /> Connect a model
+      </Title>
+      <div className="stack">
+        <label className="labelled">
+          <span>Address</span>
+          <input defaultValue="http://localhost:11434" readOnly />
+        </label>
+        <p className="hint">This address is on your own computer. What the assistant reads of a page stays on it.</p>
+        <label className="labelled">
+          <span>Model</span>
+          <select defaultValue={model}>
+            <option>{model}</option>
+          </select>
+        </label>
+        <label className="labelled">
+          <span>Context</span>
+          <select defaultValue="ask">
+            <option value="ask">Ask the server</option>
+          </select>
+        </label>
+        <label className="check">
+          <input type="checkbox" defaultChecked />
+          Summarise the conversation when it gets too long for the model
+        </label>
+        <div className="form-buttons">
+          <button className="btn primary">Use this model</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The "Assistant" tab in the middle of a conversation. */
+export function MockAssistant({
+  ask,
+  steps,
+  answer,
+  sees = { rows: 12, fields: 3 },
+  attached,
+  full = 18,
+  summarised = false,
+}: {
+  ask: string;
+  steps: string[];
+  answer: ReactNode;
+  sees?: { rows: number; fields: number; findings?: number };
+  /** The name of a picture waiting to be sent. */
+  attached?: string;
+  /** How full the context meter is, in percent. */
+  full?: number;
+  summarised?: boolean;
+}) {
+  return (
+    <>
+      <div className="sees">
+        <Icon name="list" size={14} />
+        <span>
+          Sees <b>{sees.rows} rows</b>, {sees.fields} fields
+          {sees.findings ? <span className="sees-note"> · {sees.findings} {sees.findings === 1 ? 'thing' : 'things'} to look at</span> : null}
+        </span>
+      </div>
+      <div className="scroll chat h-mock-chat">
+        {summarised && <p className="chat-note">The conversation was getting long for the model, so its earlier part was summarised.</p>}
+        <div className="msg user">{ask}</div>
+        {steps.map((step) => (
+          <div key={step} className="chat-step done h-mock-step">
+            <Icon name="check" size={13} />
+            <span>{step}</span>
+          </div>
+        ))}
+        <div className="msg assistant">{answer}</div>
+      </div>
+      <div className="chat-bar h-mock-bar">
+        {attached && (
+          <div className="chat-files">
+            <span className="chat-file">
+              <Icon name="image" size={15} />
+              <span className="chat-file-name">{attached}</span>
+              <span className="chip-x">
+                <Icon name="x" size={12} />
+              </span>
+            </span>
+          </div>
+        )}
+        <form>
+          <span className="icon-btn chat-attach">
+            <Icon name="clip" />
+          </span>
+          <textarea rows={2} readOnly placeholder="Ask about your selection, or say what to change…" />
+          <button className="btn primary">
+            <Icon name="send" /> Send
+          </button>
+        </form>
+        <div className="chat-meta">
+          <span className="linkish chat-model">qwen3:14b</span>
+          <span className={`chat-meter${full >= 85 ? ' high' : ''}`}>
+            <span style={{ width: `${full}%` }} />
+          </span>
+          <span className="linkish">Summarise</span>
+          <span className="linkish">New chat</span>
         </div>
       </div>
     </>

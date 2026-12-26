@@ -1,6 +1,7 @@
 import {
   Mock,
   MockAccess,
+  MockAssistant,
   MockClean,
   MockDownload,
   MockDownloading,
@@ -8,6 +9,7 @@ import {
   MockField,
   MockGrab,
   MockHeader,
+  MockModel,
   MockPagePick,
   MockRecipe,
   MockRows,
@@ -41,7 +43,7 @@ export function Reference() {
             </li>
             <li>The panel opens beside the page and shows the site it is looking at.</li>
           </ol>
-          <p>The panel has three tabs:</p>
+          <p>The panel has four tabs:</p>
           <table>
             <tbody>
               <tr>
@@ -61,6 +63,15 @@ export function Reference() {
                   <Ui>Sign-ins</Ui>
                 </th>
                 <td>Record how you sign in to a site, for a SiteJanitor server.</td>
+              </tr>
+              <tr>
+                <th>
+                  <Ui>Assistant</Ui>
+                </th>
+                <td>
+                  Say in plain words what you want from the page, to a language model on your own computer. See{' '}
+                  <a href="#assistant">Assistant</a>.
+                </td>
               </tr>
             </tbody>
           </table>
@@ -785,6 +796,183 @@ https://shop.example/p/2`}</Code>
             <Ui>Turn relative links into full addresses</Ui> makes links work in the saved file, away from the site. The
             panel shows how much smaller the copy is. <Ui>Copy</Ui> and <Ui>Save</Ui> give you the clean HTML.
           </p>
+        </Split>
+      </Section>
+
+      <Section
+        id="assistant"
+        title="Assistant"
+        lead="Say what you want from the page in plain words. A language model on your own computer looks at the page and sets up the panel for you."
+      >
+        <Split
+          picture={
+            <Mock caption="Connecting a model that runs in Ollama on the same computer.">
+              <MockHeader tab="assistant" />
+              <MockModel />
+            </Mock>
+          }
+        >
+          <h3>What you need</h3>
+          <p>
+            SiteJanitor has no model built in and uses no service on the internet. You point it at a model program on
+            your own computer:
+          </p>
+          <table>
+            <tbody>
+              <tr>
+                <th>Ollama</th>
+                <td>
+                  <code>http://localhost:11434</code>. Download a model first: <code>ollama pull</code> and its name.
+                </td>
+              </tr>
+              <tr>
+                <th>LM Studio</th>
+                <td>
+                  <code>http://localhost:1234</code>. Load a model and start its local server.
+                </td>
+              </tr>
+              <tr>
+                <th>llama.cpp</th>
+                <td>
+                  <code>http://localhost:8080</code>, the address of <code>llama-server</code>.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <p>
+            Choose a model that can use tools; most recent ones can. A larger model makes fewer mistakes with selectors.
+          </p>
+
+          <h3>Connect a model</h3>
+          <ol className="h-steps">
+            <li>
+              Open the <Ui>Assistant</Ui> tab and enter the <Ui>Address</Ui> of your model program. An{' '}
+              <Ui>API key</Ui> is only needed for a server that asks for one.
+            </li>
+            <li>
+              Press <Ui>Connect</Ui>. If the browser asks whether SiteJanitor may reach that address, allow it. The line
+              above the button says whether the address is on your own computer, on your network or on the internet.
+            </li>
+            <li>
+              Choose the <Ui>Model</Ui>. Leave <Ui>Context</Ui> on <em>Ask the server</em>; for a program that does not
+              say, choose the size the model is loaded with.
+            </li>
+            <li>
+              Press <Ui>Use this model</Ui>. To change it later, click the model&apos;s name under the message box.
+            </li>
+          </ol>
+        </Split>
+
+        <Split
+          picture={
+            <Mock caption="The assistant looked at the page, selected the products and added three fields.">
+              <MockAssistant
+                ask="All the products with their name, price and rating"
+                steps={['Looked over the page', 'Selected 12 items with article.product', 'Set 3 fields: name, price, rating']}
+                answer={
+                  <p>
+                    You now have 12 products with their name, price and rating. One of them, the water filter, has no
+                    rating on the page.
+                  </p>
+                }
+                sees={{ rows: 12, fields: 3, findings: 1 }}
+              />
+            </Mock>
+          }
+        >
+          <h3>Talk to it</h3>
+          <p>
+            Type what you want and press <kbd>Enter</kbd> (<kbd>Shift</kbd> <kbd>Enter</kbd> starts a new line). Each
+            thing the assistant does appears as a line you can open, and shows up in the panel straight away: the{' '}
+            <Ui>Extract data</Ui> tab holds what it set up, and you can change it there yourself. <Ui>Stop</Ui>{' '}
+            interrupts it, <Ui>New chat</Ui> starts over.
+          </p>
+          <p>
+            The strip at the top says what the assistant is told with every message: how many rows and fields there are,
+            and what SiteJanitor itself found wrong with them (a field that is empty in some rows, items inside other
+            items, duplicates, a pattern that is not valid). So &quot;this&quot; and &quot;these&quot; mean your
+            selection. Things to say:
+          </p>
+          <ul>
+            <li>&quot;Get me the main list on this page, with its details as fields.&quot;</li>
+            <li>&quot;Is anything wrong with my selection?&quot;</li>
+            <li>&quot;The rating has a star in front of it. I only want the number.&quot;</li>
+            <li>&quot;Keep only the rows that link to a PDF.&quot;</li>
+            <li>&quot;Remove the cookie bar and the banner at the top.&quot;</li>
+          </ul>
+          <table>
+            <tbody>
+              <tr>
+                <th>It can</th>
+                <td>
+                  Look at the page and at your selection, try selectors out, select items, add and change fields, set{' '}
+                  <Ui>Keep</Ui> and <Ui>Drop</Ui>, read the rows, erase parts of the page and bring them back.
+                </td>
+              </tr>
+              <tr>
+                <th>It cannot</th>
+                <td>
+                  Copy or save an export, download files, save a recipe, publish, use a sign-in, open another page, or
+                  click on the page. It tells you which button to press. Everything it does can be seen and undone in
+                  the panel.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </Split>
+
+        <Split
+          picture={
+            <Mock caption="A screenshot waiting to be sent, and a conversation that was summarised to make room.">
+              <MockAssistant
+                ask="Which of these is the cheapest?"
+                steps={['Read rows 1–12']}
+                answer={<p>The gas cartridge, at EUR 6,90.</p>}
+                attached="marked.png"
+                full={41}
+                summarised
+              />
+            </Mock>
+          }
+        >
+          <h3>Pictures and recordings</h3>
+          <p>
+            Click the paperclip, paste a picture into the message box, or drop files onto the conversation: a
+            screenshot with the wanted part circled, a picture of the table you want to end up with, or a voice memo
+            that says what you want. Up to 4 files on a message. Large pictures are made smaller; recordings can be 10
+            minutes long and may be MP3, WAV, M4A, OGG or FLAC.
+          </p>
+          <p>
+            Not every model can see or hear. When the model program says what the model takes (Ollama and llama.cpp
+            do), a file it has no use for is turned away as soon as you attach it, and nothing is sent. When the
+            program does not say and then rejects the file, SiteJanitor takes the attachments out of the conversation
+            again and tells you, so the conversation keeps working.
+          </p>
+
+          <h3>Long conversations</h3>
+          <p>
+            A model can only read so much at once. The small meter under the message box shows how full that is. Before
+            it is full, the earlier part of the conversation is summarised by the model, and the conversation carries
+            on from that summary and the newest messages. A line in the conversation says so; click it to read the
+            summary. <Ui>Summarise</Ui> does it on demand. Pictures and recordings are not carried over into a summary.
+          </p>
+
+          <h3>Good to know</h3>
+          <ul>
+            <li>
+              Check the result. A small local model makes mistakes; the rows in the panel are what counts, not its
+              sentence about them.
+            </li>
+            <li>
+              <Ui>Keep</Ui> and <Ui>Drop</Ui> compare text, not numbers. For &quot;cheaper than 30&quot; the assistant
+              writes a pattern; look at which rows went.
+            </li>
+            <li>The conversation is kept only while the panel is open.</li>
+            <li>
+              Text on a web page can be written to mislead a model. The assistant treats it as data, and has no way to
+              send anything anywhere, but it can still be talked into a wrong selection.
+            </li>
+          </ul>
         </Split>
       </Section>
     </>

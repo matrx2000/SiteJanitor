@@ -963,6 +963,53 @@ export function Closing() {
               <td>The recording stops after the first page of a sign-in</td>
               <td>Allow SiteJanitor on every site (shield icon) and record again.</td>
             </tr>
+            <tr>
+              <td>
+                Assistant: <em>No answer from http://localhost:11434</em>
+              </td>
+              <td>
+                The model program is not running, or listens at another address. LM Studio&apos;s local server has to be
+                started first.
+              </td>
+            </tr>
+            <tr>
+              <td>
+                Assistant: <em>… turned the add-on away (403)</em>
+              </td>
+              <td>
+                Press <Ui>Connect</Ui> again and allow the browser&apos;s question. If it stays, set the environment
+                variable <code>OLLAMA_ORIGINS</code> to <code>moz-extension://*,chrome-extension://*</code> and restart
+                Ollama.
+              </td>
+            </tr>
+            <tr>
+              <td>The assistant selects the wrong thing, or goes in circles</td>
+              <td>
+                Pick one item on the page first, and name a text that is on the page. A larger model helps most.
+              </td>
+            </tr>
+            <tr>
+              <td>The assistant&apos;s meter is full after one or two messages</td>
+              <td>
+                The model&apos;s context window is small. Give it a larger one in the model program, or start a{' '}
+                <Ui>New chat</Ui>.
+              </td>
+            </tr>
+            <tr>
+              <td>
+                <em>… cannot look at pictures</em>, <em>… cannot listen to recordings</em>
+              </td>
+              <td>The connected model takes no pictures, or no sound. Connect one that does.</td>
+            </tr>
+            <tr>
+              <td>
+                <em>The model, or the program it runs in, did not take what you attached</em>
+              </td>
+              <td>
+                The file was rejected and taken out of the conversation. Send the message again without it, or use
+                another model.
+              </td>
+            </tr>
           </tbody>
         </table>
       </Section>
@@ -980,6 +1027,15 @@ export function Closing() {
             <tr>
               <th>Sent to your server</th>
               <td>Recipes you publish, and sign-ins you save, including the password you typed. Nothing else.</td>
+            </tr>
+            <tr>
+              <th>Sent to your model</th>
+              <td>
+                Only when you use the <a href="#assistant">assistant</a>, and only to the address you connected: your
+                messages and attachments, what is set up in the panel with its first rows, and the parts of the page
+                the assistant looks at. With a model on your own computer, nothing leaves it. No cookies or passwords
+                are sent. The address, key and model name are stored in this browser; the conversation is not.
+              </td>
             </tr>
             <tr>
               <th>Sent anywhere else</th>

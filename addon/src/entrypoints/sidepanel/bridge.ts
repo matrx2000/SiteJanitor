@@ -112,6 +112,61 @@ export function showInFolder(downloadId: number): void {
 export const openHelp = (part = '') =>
   browser.tabs.create({ url: browser.runtime.getURL('/help.html') + (part ? `#${part}` : '') }).catch(() => {});
 
+// ── Reaching a model server ─────────────────────────────────────────────────
+
+/** Everything at an address's host, the way the browser grants access: "http://localhost/*". */
+function originPattern(address: string): string | null {
+  try {
+    const url = new URL(address);
+    return `${url.protocol}//${url.hostname}/*`;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Ask the browser for access to one address: the model server's. With it, the
+ * panel may read that server's answers even when the server does not say so
+ * itself (most local ones do not). Must be called straight from a click.
+ */
+export function requestOrigin(address: string): Promise<boolean> {
+  const pattern = originPattern(address);
+  if (!pattern) return Promise.resolve(false);
+  return browser.permissions.request({ origins: [pattern] }).catch(() => false);
+}
+
+const MODEL_RULE = 1;
+
+/**
+ * Ollama turns away any request that says it comes from a browser extension:
+ * it checks the request's Origin header against a short list. So for requests
+ * from this add-on's own pages to the model's address, and only those, that
+ * header is left out. Web pages are not affected: what they send to the same
+ * address keeps its Origin, and Ollama keeps turning them away.
+ *
+ * `address` null takes the rule away again.
+ */
+export async function passAsLocal(address: string | null): Promise<void> {
+  try {
+    const rule = address && {
+      id: MODEL_RULE,
+      priority: 1,
+      condition: {
+        urlFilter: `|${new URL(address).origin}/`,
+        initiatorDomains: [location.hostname],
+        resourceTypes: ['xmlhttprequest'],
+      },
+      action: { type: 'modifyHeaders', requestHeaders: [{ header: 'origin', operation: 'remove' }] },
+    };
+    await browser.declarativeNetRequest.updateDynamicRules({
+      removeRuleIds: [MODEL_RULE],
+      addRules: rule ? [rule as never] : [],
+    });
+  } catch {
+    // Not available, or refused: a server that checks the Origin then says so itself.
+  }
+}
+
 const ALL_SITES = { origins: ['<all_urls>'] };
 
 export const hasAllSites = () => browser.permissions.contains(ALL_SITES).catch(() => false);

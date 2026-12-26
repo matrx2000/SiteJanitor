@@ -133,7 +133,15 @@ export type ToPage =
   | { type: 'eraseRows'; ids: number[] }
   | { type: 'undo'; all?: boolean }
   | { type: 'measure'; options: CleanOptions }
-  | { type: 'getHtml'; options: CleanOptions };
+  | { type: 'getHtml'; options: CleanOptions }
+  // For the assistant (see lib/inspect.ts): looking at the page without changing it…
+  | { type: 'inspect'; budget: number }
+  | { type: 'outline' }
+  | { type: 'probe'; selector: string; limit: number }
+  | { type: 'html'; selector: string; index: number; budget: number }
+  | { type: 'findText'; text: string; limit: number }
+  // …and erasing by selector instead of by click.
+  | { type: 'eraseSelector'; selector: string };
 
 /** Messages the page sends to the side panel. */
 export type FromPage =

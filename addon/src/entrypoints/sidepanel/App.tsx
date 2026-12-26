@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { DEFAULT_CLEAN } from '@/lib/clean';
 import type { CleanOptions } from '@/lib/types';
+import { Assistant } from './Assistant';
 import { hasAllSites, openHelp, removeAllSites, requestAllSites } from './bridge';
 import { Blocked } from './Blocked';
+import { useAssistant } from './chat';
 import { Clean } from './Clean';
 import { Extract } from './Extract';
 import { Icon } from './Icon';
@@ -11,11 +13,23 @@ import { Logo } from './Logo';
 import { useRecipes } from './recipes';
 import { useSession } from './session';
 
-type View = 'extract' | 'clean' | 'logins';
+type View = 'extract' | 'clean' | 'logins' | 'assistant';
+
+/** A tab's name, with a shorter one for when the panel is narrow. */
+function TabName({ long, short }: { long: string; short: string }) {
+  return (
+    <>
+      <span className="tab-long">{long}</span>
+      <span className="tab-short">{short}</span>
+    </>
+  );
+}
 
 export function App() {
   const session = useSession();
   const recipes = useRecipes();
+  // Kept here, not in the Assistant tab, so a conversation carries on while you look at another tab.
+  const assistant = useAssistant(session);
   const [view, setView] = useState<View>('extract');
   const [cleanOptions, setCleanOptions] = useState<CleanOptions>(DEFAULT_CLEAN);
   const [allSites, setAllSites] = useState(false);
@@ -96,28 +110,34 @@ export function App() {
                   <small>Handy when working through many pages. The browser will ask you to confirm.</small>
                 </span>
               </button>
-              <p className="hint">Either way, nothing leaves your computer unless you copy or save it.</p>
+              <p className="hint">
+                Either way, what SiteJanitor reads stays in your browser, unless you copy, save or publish it, or use the
+                assistant: that sends what it looks at to the model you connected.
+              </p>
             </div>
           </>
         )}
 
         {session.connection !== 'connecting' && (
           <nav className="tabs" role="tablist">
-            <button role="tab" aria-selected={view === 'extract'} onClick={() => show('extract')}>
-              <Icon name="list" /> Extract data
+            <button role="tab" aria-label="Extract data" aria-selected={view === 'extract'} onClick={() => show('extract')}>
+              <Icon name="list" /> <TabName long="Extract data" short="Extract" />
             </button>
-            <button role="tab" aria-selected={view === 'clean'} onClick={() => show('clean')}>
-              <Icon name="eraser" /> Clean page
+            <button role="tab" aria-label="Clean page" aria-selected={view === 'clean'} onClick={() => show('clean')}>
+              <Icon name="eraser" /> <TabName long="Clean page" short="Clean" />
             </button>
-            <button role="tab" aria-selected={view === 'logins'} onClick={() => show('logins')}>
-              <Icon name={session.recording ? 'record' : 'key'} filled={session.recording} /> Sign-ins
+            <button role="tab" aria-label="Sign-ins" aria-selected={view === 'logins'} onClick={() => show('logins')}>
+              <Icon name={session.recording ? 'record' : 'key'} filled={session.recording} /> <TabName long="Sign-ins" short="Sign-ins" />
+            </button>
+            <button role="tab" aria-label="Assistant" aria-selected={view === 'assistant'} onClick={() => show('assistant')}>
+              <Icon name="chat" /> <TabName long="Assistant" short="Assistant" />
             </button>
           </nav>
         )}
       </header>
 
       {session.connection === 'connecting' && <p className="quiet center">Looking at the page…</p>}
-      {session.connection === 'blocked' && view !== 'logins' && (
+      {session.connection === 'blocked' && view !== 'logins' && view !== 'assistant' && (
         // With access to every site already granted, "blocked" can only mean a protected page.
         <Blocked protectedPage={session.protectedPage || allSites} onAllowAll={() => setAccess(true)} />
       )}
@@ -130,6 +150,9 @@ export function App() {
 
       {/* Signing in can lead to a page SiteJanitor may not see: the recording must stay reachable. */}
       {session.connection !== 'connecting' && view === 'logins' && <Logins s={session} notify={setToast} />}
+
+      {/* The assistant can still answer questions on a page it cannot see, and says how to let it in. */}
+      {session.connection !== 'connecting' && view === 'assistant' && <Assistant s={session} a={assistant} />}
 
       {toast && (
         <div className="toast" role="status">

@@ -16,7 +16,8 @@ export function cssEscape(value: string): string {
   return value.replace(/[^a-zA-Z0-9_-]/g, (c) => `\\${c}`);
 }
 
-function describe(el: Element, withClasses: boolean): string {
+/** The element's tag, and with `withClasses` its lasting classes too: "li.product". */
+export function describe(el: Element, withClasses: boolean): string {
   const tag = cssEscape(el.localName);
   if (!withClasses) return tag;
   const classes = stableClasses(el).slice(0, 3);
@@ -194,6 +195,12 @@ export function relativeSelector(item: Element, target: Element): string {
   return `:scope > ${path.join(' > ')}`;
 }
 
+/** What a field may be called: the server accepts nothing else. */
+export const FIELD_NAME = /^[a-z][a-z0-9_]{0,29}$/;
+/** Every row already has these, so a field cannot be called the same. */
+export const RESERVED_FIELD_NAMES = ['text', 'url', 'image', 'file', 'key', 'id'];
+export const MAX_FIELDS = 20;
+
 /** "product-price" -> "product_price": a name the server accepts for a field. */
 export function fieldName(text: string): string {
   const name = text
@@ -202,7 +209,7 @@ export function fieldName(text: string): string {
     .replace(/^[^a-z]+|_+$/g, '')
     .slice(0, 30)
     .replace(/_+$/, '');
-  return ['text', 'url', 'image', 'file', 'key', 'id'].includes(name) ? `${name}_value` : name;
+  return RESERVED_FIELD_NAMES.includes(name) ? `${name}_value` : name;
 }
 
 /** A first guess at a name for the field behind `target`. */

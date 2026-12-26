@@ -16,10 +16,27 @@ import type {
   Row,
   ScanResult,
   Source,
+  ToPage,
 } from '@/lib/types';
 import { activeTabId, attach, holdOpen, pinnedToTab, send } from './bridge';
 
 export type Connection = 'connecting' | 'ready' | 'blocked';
+
+/** The session as it is this instant, for code that cannot wait for the panel to be drawn again. */
+export interface Peek {
+  ready: boolean;
+  page: PageInfo | null;
+  source: Source | null;
+  ladder: Ladder | null;
+  fields: Field[];
+  rows: Row[];
+  total: number;
+  badSelector: boolean;
+  badField: boolean;
+  filter: FilterOptions;
+  removed: ReadonlySet<number>;
+  erased: number;
+}
 
 /**
  * All the state of one SiteJanitor session: which tab we are looking at,
@@ -48,7 +65,7 @@ export function useSession() {
   const [steps, setSteps] = useState<LoginStep[]>([]);
   const [recordedFrom, setRecordedFrom] = useState('');
 
-  const [filter, setFilter] = useState<FilterOptions>(DEFAULT_FILTER);
+  const [filter, setFilterState] = useState<FilterOptions>(DEFAULT_FILTER);
   const [removed, setRemoved] = useState<ReadonlySet<number>>(new Set());
 
   const [picking, setPicking] = useState<PickMode | null>(null);
@@ -56,7 +73,8 @@ export function useSession() {
   const [nextLink, setNextLink] = useState<{ selector: string; text: string } | null>(null);
   const [erased, setErased] = useState(0);
 
-  // Mirrors of state for use inside event listeners.
+  // Mirrors of state for use inside event listeners, and for the assistant,
+  // which acts and looks again without waiting for the panel to be redrawn.
   const live = useRef({
     tabId: null as number | null,
     ready: false,
@@ -65,18 +83,48 @@ export function useSession() {
     recording: false,
     attempt: 0,
     line: null as { disconnect(): void } | null,
+    page: null as PageInfo | null,
+    ladder: null as Ladder | null,
+    rows: [] as Row[],
+    total: 0,
+    badSelector: false,
+    badField: false,
+    filter: DEFAULT_FILTER,
+    removed: new Set() as ReadonlySet<number>,
+    erased: 0,
   });
+
+  const putLadder = useCallback((next: Ladder | null) => {
+    live.current.ladder = next;
+    setLadder(next);
+  }, []);
+  const setFilter = useCallback((next: FilterOptions) => {
+    live.current.filter = next;
+    setFilterState(next);
+  }, []);
+  const putRemoved = useCallback((next: ReadonlySet<number>) => {
+    live.current.removed = next;
+    setRemoved(next);
+  }, []);
+  const putErased = useCallback((count: number) => {
+    live.current.erased = count;
+    setErased(count);
+  }, []);
 
   const scan = useCallback(async (next: Source | null) => {
     live.current.source = next;
     setSource(next);
-    setRemoved(new Set());
+    putRemoved(new Set());
+    const put = (found: Row[], count: number, badSel: boolean, badFld: boolean) => {
+      Object.assign(live.current, { rows: found, total: count, badSelector: badSel, badField: badFld });
+      setRows(found);
+      setTotal(count);
+      setBadSelector(badSel);
+      setBadField(badFld);
+    };
     const tab = live.current.tabId;
     if (!next || tab === null || !live.current.ready) {
-      setRows([]);
-      setTotal(0);
-      setBadSelector(false);
-      setBadField(false);
+      put([], 0, false, false);
       return;
     }
     const wanted = live.current.fields;
@@ -88,18 +136,16 @@ export function useSession() {
     }
     if (live.current.source !== next || live.current.fields !== wanted) return; // superseded by a newer scan
     const ok = result && 'rows' in result ? result : null;
-    setRows(ok?.rows ?? []);
-    setTotal(ok?.total ?? 0);
-    setBadSelector(result !== undefined && 'error' in result && result.error === 'bad-selector');
-    setBadField(result !== undefined && 'error' in result && result.error === 'bad-field');
-  }, []);
+    const failed = result !== undefined && 'error' in result ? result.error : null;
+    put(ok?.rows ?? [], ok?.total ?? 0, failed === 'bad-selector', failed === 'bad-field');
+  }, [putRemoved]);
 
   /** Replace the fields and read the page again with them. */
   const setFields = useCallback(
     (next: Field[]) => {
       live.current.fields = next;
       setFieldList(next);
-      void scan(live.current.source);
+      return scan(live.current.source);
     },
     [scan],
   );
@@ -117,17 +163,18 @@ export function useSession() {
       live.current.line = info ? holdOpen(id) : null;
       live.current.tabId = id;
       live.current.ready = info !== null;
+      live.current.page = info;
       setTabId(id);
       setPage(info);
       setPicking(null);
-      setErased(info?.erased ?? 0);
+      putErased(info?.erased ?? 0);
       setProtectedPage(info === null && viaToolbar);
       setConnection(info ? 'ready' : 'blocked');
       // Signing in usually loads a new page: carry on recording there.
       if (info && live.current.recording) void send(id, { type: 'startRecord' }).catch(() => {});
       await scan(live.current.source);
     },
-    [scan],
+    [scan, putErased],
   );
 
   useEffect(() => {
@@ -148,7 +195,7 @@ export function useSession() {
       if (message.type === 'picked') {
         const { candidates, index } = message;
         setPicking(null);
-        setLadder({ candidates, index });
+        putLadder({ candidates, index });
         live.current.fields = [];
         setFieldList([]);
         void scan({ kind: 'pick', label: 'Picked on page', selector: chosen({ candidates, index }).selector });
@@ -169,7 +216,7 @@ export function useSession() {
       } else if (message.type === 'pickCancelled') {
         setPicking(null);
       } else if (message.type === 'erased') {
-        setErased(message.count);
+        putErased(message.count);
       }
     };
 
@@ -181,7 +228,7 @@ export function useSession() {
       browser.tabs.onUpdated.removeListener(onUpdated);
       browser.runtime.onMessage.removeListener(onMessage);
     };
-  }, [refresh, scan]);
+  }, [refresh, scan, putLadder, putErased]);
 
   const filtered = useMemo(() => applyFilter(rows, filter), [rows, filter]);
   const visible = useMemo(() => filtered.rows.filter((row) => !removed.has(row.id)), [filtered, removed]);
@@ -195,7 +242,7 @@ export function useSession() {
     return () => clearTimeout(timer);
   }, [visible, connection, tabId, picking]);
 
-  const tell = useCallback((message: Parameters<typeof send>[1]) => {
+  const tell = useCallback((message: ToPage) => {
     const tab = live.current.tabId;
     if (tab === null || !live.current.ready) return Promise.resolve(undefined);
     return send(tab, message).catch(() => undefined);
@@ -218,13 +265,28 @@ export function useSession() {
   const grab = useCallback(
     (next: Source | null) => {
       stopPick();
-      setLadder(null);
+      putLadder(null);
       live.current.fields = [];
       setFieldList([]);
       setFieldPick(null);
       void scan(next);
     },
-    [scan, stopPick],
+    [scan, stopPick, putLadder],
+  );
+
+  /** Grab what a selector matches, as the assistant does: the fields can stay. Resolves when the rows are in. */
+  const select = useCallback(
+    (selector: string, keepFields: boolean) => {
+      stopPick();
+      putLadder(null);
+      if (!keepFields) {
+        live.current.fields = [];
+        setFieldList([]);
+      }
+      setFieldPick(null);
+      return scan({ kind: 'css', label: selector, selector });
+    },
+    [scan, stopPick, putLadder],
   );
 
   /** After a pick: step to a narrower (-1) or wider (+1) group. */
@@ -233,27 +295,27 @@ export function useSession() {
       if (!ladder) return;
       const index = Math.max(0, Math.min(ladder.candidates.length - 1, ladder.index + delta));
       if (index === ladder.index) return;
-      setLadder({ ...ladder, index });
+      putLadder({ ...ladder, index });
       void scan({ kind: 'pick', label: 'Picked on page', selector: chosen({ ...ladder, index }).selector });
     },
-    [ladder, scan],
+    [ladder, scan, putLadder],
   );
 
   const applyRecipe = useCallback(
     (recipe: Recipe) => {
       stopPick();
-      setLadder(null);
+      putLadder(null);
       setFilter(recipe.filter);
       live.current.fields = recipe.fields ?? [];
       setFieldList(live.current.fields);
       setFieldPick(null);
       void scan({ kind: 'recipe', id: recipe.id, label: recipe.name, selector: recipe.selector });
     },
-    [scan, stopPick],
+    [scan, stopPick, putLadder, setFilter],
   );
 
-  const removeRow = useCallback((id: number) => setRemoved((prev) => new Set(prev).add(id)), []);
-  const restoreRows = useCallback(() => setRemoved(new Set()), []);
+  const removeRow = useCallback((id: number) => putRemoved(new Set(live.current.removed).add(id)), [putRemoved]);
+  const restoreRows = useCallback(() => putRemoved(new Set()), [putRemoved]);
 
   const hover = useCallback(
     (id: number | null, scroll = false) => void tell({ type: 'hover', id, scroll }),
@@ -266,13 +328,52 @@ export function useSession() {
     await scan(live.current.source);
   }, [tell, visible, scan]);
 
+  /** The page's own count of what is erased: its message about a change can arrive after the answer. */
+  const syncErased = useCallback(async () => {
+    const info = (await tell({ type: 'ping' })) as PageInfo | undefined;
+    if (info) putErased(info.erased);
+  }, [tell, putErased]);
+
   const undo = useCallback(
     async (all = false) => {
       await tell({ type: 'undo', all });
+      await syncErased();
       await scan(live.current.source);
     },
-    [tell, scan],
+    [tell, scan, syncErased],
   );
+
+  /** Erase everything a selector matches from the page (undoable), as the assistant does. */
+  const eraseSelector = useCallback(
+    async (selector: string) => {
+      const done = (await tell({ type: 'eraseSelector', selector })) as { erased: number } | { error: 'bad-selector' } | undefined;
+      await syncErased();
+      await scan(live.current.source);
+      return done;
+    },
+    [tell, scan, syncErased],
+  );
+
+  /** Ask the page something and wait for its answer; undefined when the page cannot be reached. */
+  const ask = useCallback(<R,>(message: ToPage) => tell(message) as Promise<R | undefined>, [tell]);
+
+  const peek = useCallback((): Peek => {
+    const now = live.current;
+    return {
+      ready: now.ready,
+      page: now.page,
+      source: now.source,
+      ladder: now.ladder,
+      fields: now.fields,
+      rows: now.rows,
+      total: now.total,
+      badSelector: now.badSelector,
+      badField: now.badField,
+      filter: now.filter,
+      removed: now.removed,
+      erased: now.erased,
+    };
+  }, []);
 
   const startRecording = useCallback(() => {
     stopPick();
@@ -322,6 +423,10 @@ export function useSession() {
     refresh,
     rescan: () => scan(live.current.source),
     grab,
+    select,
+    eraseSelector,
+    ask,
+    peek,
     step,
     applyRecipe,
     startPick,

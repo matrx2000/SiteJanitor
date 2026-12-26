@@ -700,3 +700,21 @@ body {
     break-inside: avoid;
   }
 }
+
+/* The assistant's conversation, drawn at its natural height. */
+.h-mock .h-mock-chat {
+  flex: none;
+  padding: 0;
+  overflow: visible;
+}
+
+.h-mock .h-mock-step {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.h-mock .h-mock-bar {
+  margin: 0 -10px -10px;
+  border-radius: 0 0 9px 9px;
+}
