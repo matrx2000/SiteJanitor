@@ -77,9 +77,11 @@ export function Reference() {
             </tbody>
           </table>
           <p>
-            Below the tabs, whichever one is open, is the <a href="#assistant">Assistant</a>: say in plain words what you
-            want from the page, to a language model on your own computer, and watch the rows change above. Click its bar
-            to hide it or show it, and drag the line above the bar to give it more or less room.
+            To the right of the open tab, whichever one it is, is the <a href="#assistant">Assistant</a>: say in plain
+            words what you want from the page, to a language model on your own computer, and watch the rows change beside
+            it. Click its bar to hide it, and the strip at the panel&apos;s right edge to show it again; drag the line
+            between the two to give it more or less room. Make the panel wider for both to have room: in a narrow panel
+            the assistant takes the place of the open tab while it shows.
           </p>
           <p>
             The panel follows the tab in front. Go to another page and what you grabbed is applied there straight away,
@@ -861,7 +863,7 @@ https://shop.example/p/2`}</Code>
           <h3>Connect a model</h3>
           <ol className="h-steps">
             <li>
-              Go to the <Ui>Assistant</Ui>, below the tabs, and enter the <Ui>Address</Ui> of your model program. An{' '}
+              Go to the <Ui>Assistant</Ui>, to the right of the tabs, and enter the <Ui>Address</Ui> of your model program. An{' '}
               <Ui>API key</Ui> is only needed for a server that asks for one.
             </li>
             <li>

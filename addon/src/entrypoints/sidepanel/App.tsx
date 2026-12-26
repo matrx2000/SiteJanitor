@@ -9,7 +9,7 @@ import { BlurtMic } from './BlurtMic';
 import { useAssistant } from './chat';
 import { Clean } from './Clean';
 import { useAsking } from './consent';
-import { Dock } from './Dock';
+import { Dock, oneColumn, useDock } from './Dock';
 import { Extract } from './Extract';
 import { Icon } from './Icon';
 import { Logins } from './Logins';
@@ -19,7 +19,7 @@ import { useRecipes } from './recipes';
 import { useSession } from './session';
 import { Settings } from './Settings';
 
-/** The tabs. The assistant is not one of them: it sits below, in sight together with whichever tab is open. */
+/** The tabs. The assistant is not one of them: it stands beside them, in sight together with whichever tab is open. */
 type View = 'extract' | 'clean' | 'logins' | 'settings';
 
 /** A tab's name, with a shorter one for when the panel is narrow. */
@@ -43,6 +43,7 @@ export function App() {
   const [accessOpen, setAccessOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const asking = useAsking();
+  const dock = useDock();
   const permissions = usePermissions();
   const unasked = allowed(permissions).length;
 
@@ -72,6 +73,8 @@ export function App() {
   );
 
   const show = (next: View) => {
+    // No room for two columns: the assistant is in the tab's place, and makes way for it.
+    if (oneColumn()) dock.setOpen(false);
     if (next === view) return;
     stopPick();
     setView(next);
@@ -146,28 +149,30 @@ export function App() {
         )}
       </header>
 
-      {/* The tab that is open. */}
-      <div className="pane">
-        {session.connection === 'connecting' && <p className="quiet center">Looking at the page…</p>}
-        {session.connection === 'blocked' && view !== 'logins' && view !== 'settings' && (
-          // With access to every site already granted, "blocked" can only mean a protected page.
-          <Blocked protectedPage={session.protectedPage || allSites} onAllowAll={() => setAccess(true)} />
-        )}
-        {session.connection === 'ready' && view === 'extract' && <Extract s={session} recipes={recipes} notify={setToast} />}
-        {session.connection === 'ready' && view === 'clean' && (
-          <Clean s={session} options={cleanOptions} setOptions={setCleanOptions} notify={setToast} />
-        )}
+      {/* The tab that is open, and to its right the assistant. */}
+      <div className="work">
+        <div className="pane">
+          {session.connection === 'connecting' && <p className="quiet center">Looking at the page…</p>}
+          {session.connection === 'blocked' && view !== 'logins' && view !== 'settings' && (
+            // With access to every site already granted, "blocked" can only mean a protected page.
+            <Blocked protectedPage={session.protectedPage || allSites} onAllowAll={() => setAccess(true)} />
+          )}
+          {session.connection === 'ready' && view === 'extract' && <Extract s={session} recipes={recipes} notify={setToast} />}
+          {session.connection === 'ready' && view === 'clean' && (
+            <Clean s={session} options={cleanOptions} setOptions={setCleanOptions} notify={setToast} />
+          )}
 
-        {/* Signing in can lead to a page SiteJanitor may not see: the recording must stay reachable. */}
-        {session.connection !== 'connecting' && view === 'logins' && <Logins s={session} notify={setToast} />}
+          {/* Signing in can lead to a page SiteJanitor may not see: the recording must stay reachable. */}
+          {session.connection !== 'connecting' && view === 'logins' && <Logins s={session} notify={setToast} />}
 
-        {session.connection !== 'connecting' && view === 'settings' && <Settings a={assistant} allSites={allSites} setAccess={setAccess} />}
+          {session.connection !== 'connecting' && view === 'settings' && <Settings a={assistant} allSites={allSites} setAccess={setAccess} />}
+        </div>
+
+        {/* The assistant can still answer questions on a page it cannot see, and says how to let it in. */}
+        <Dock state={dock} busy={assistant.busy !== null} asking={asking} flag={isYolo(permissions) ? 'YOLO' : unasked ? `asks less (${unasked} of 4 off)` : ''}>
+          {session.connection !== 'connecting' && <Assistant s={session} a={assistant} />}
+        </Dock>
       </div>
-
-      {/* The assistant can still answer questions on a page it cannot see, and says how to let it in. */}
-      <Dock busy={assistant.busy !== null} asking={asking} flag={isYolo(permissions) ? 'YOLO' : unasked ? `asks less (${unasked} of 4 off)` : ''}>
-        {session.connection !== 'connecting' && <Assistant s={session} a={assistant} />}
-      </Dock>
 
       {toast && (
         <div className="toast" role="status">

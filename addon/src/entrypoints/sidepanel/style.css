@@ -194,41 +194,49 @@ button:disabled {
   border-bottom-color: var(--accent);
 }
 
-/* The tab that is open: the room above the assistant. */
+/* Under the tabs: the tab that is open, and to its right the assistant. */
+.work {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+/* The tab that is open: the room to the left of the assistant. */
 .pane {
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
-  min-height: 70px;
+  min-width: 0;
   /* For what does not scroll by itself, such as the note that the page cannot be seen. */
   overflow-y: auto;
 }
 
-/* ── The assistant, below the tabs ─────────────────────────────────────── */
+/* ── The assistant, beside the open tab ────────────────────────────────── */
 
 .dock {
   position: relative;
   display: flex;
   flex: none;
   flex-direction: column;
-  border-top: 1px solid var(--line);
+  min-height: 0;
+  border-left: 1px solid var(--line);
 }
 
-/* Its height is its share of the panel, set by dragging the line above its bar. */
+/* Its width is its share of the panel, set by dragging the line at its left edge. Both columns keep
+   a width that can be worked in: 300px for the tab (its buttons at the bottom need that), 260px for the assistant. */
 .dock.open {
-  flex: 0 1 auto;
-  min-height: 150px;
-  max-height: calc(100% - 150px);
+  min-width: 260px;
+  max-width: calc(100% - 300px);
 }
 
 .dock-grip {
   position: absolute;
-  top: -4px;
-  right: 0;
-  left: 0;
+  top: 0;
+  bottom: 0;
+  left: -4px;
   z-index: 2;
-  height: 8px;
-  cursor: ns-resize;
+  width: 8px;
+  cursor: ew-resize;
   touch-action: none;
 }
 
@@ -284,16 +292,63 @@ button:disabled {
   border-radius: 9px;
 }
 
-/* Points up while the assistant is hidden (it opens upwards), down while it shows. */
+/* Points to the right while the assistant shows (it hides that way), to the left while it is hidden. */
 .dock-chevron {
   display: inline-flex;
   margin-left: auto;
   color: var(--muted);
-  transition: transform 0.15s;
+  transform: rotate(90deg);
 }
 
-.dock.open .dock-chevron {
-  transform: rotate(180deg);
+/* Hidden, the assistant is a strip at the panel's right edge: its bar stands on end. */
+.dock:not(.open) .dock-bar {
+  flex: 1;
+  flex-direction: column;
+  width: 34px;
+  padding: 12px 0;
+}
+
+.dock:not(.open) .dock-name,
+.dock:not(.open) .dock-flag,
+.dock:not(.open) .dock-state {
+  writing-mode: vertical-rl;
+}
+
+.dock:not(.open) .dock-flag {
+  padding: 6px 0;
+}
+
+.dock:not(.open) .dock-state {
+  margin-left: 0;
+}
+
+.dock:not(.open) .dock-chevron {
+  margin-top: auto;
+  margin-left: 0;
+  transform: rotate(-90deg);
+}
+
+/* One column: a panel too narrow for the two side by side shows the assistant in the open tab's place.
+   The width is TWO_COLUMNS in Dock.tsx. */
+@media (max-width: 559px) {
+  .dock.open {
+    /* Over the width that was dragged, which is set on the element. */
+    width: 100% !important;
+    min-width: 0;
+    max-width: none;
+    border-left: 0;
+  }
+
+  .dock.open .dock-grip,
+  .work:has(.dock.open) .pane {
+    display: none;
+  }
+
+  /* No tab is in sight while the assistant is. */
+  .app:has(.dock.open) .tabs button[aria-selected='true'] {
+    color: var(--muted);
+    border-bottom-color: transparent;
+  }
 }
 
 .dock-body {

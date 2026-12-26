@@ -460,7 +460,7 @@ export function MockClean({
   );
 }
 
-/** The bar of the assistant, which sits below the tabs. */
+/** The bar of the assistant, which stands to the right of the open tab. */
 export function MockDockBar() {
   return (
     <div className="dock-bar h-mock-dockbar">
