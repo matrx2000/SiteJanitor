@@ -7,7 +7,7 @@ import { listModels, LlmError, type LlmSettings, normalizeLlmAddress, whereIs } 
 import { MAX_NOTE_CHARS, MAX_NOTES, type Note, siteOf } from '@/lib/notes';
 import { openHelp, passAsLocal, requestOrigin } from './bridge';
 import { type AssistantState, type Busy, DEFAULT_LLM_ADDRESS, explain, type MemoryLine, type Shown, type ShownFile, type ThoughtLine, viewOf } from './chat';
-import { RunQuestion } from './consent';
+import { Question } from './consent';
 import { Icon } from './Icon';
 import { Markdown } from './Markdown';
 import type { Session } from './session';
@@ -45,6 +45,15 @@ const TOOL_NAMES: Record<string, string> = {
   page_scripts: "Looking at the page's scripts",
   run_script: 'Running code on the page',
   stop_scripts: "Stopping the page's JavaScript",
+  take_screenshot: 'Taking a screenshot of the page',
+  point_at: 'Pointing at something on the page',
+  click: 'Clicking on the page',
+  type_text: 'Typing on the page',
+  press_key: 'Pressing a key',
+  scroll_page: 'Scrolling the page',
+  go_back: 'Going back a page',
+  search_web: 'Searching the internet',
+  open_tab: 'Opening a new tab',
   remember: 'Remembering',
   forget: 'Forgetting a note',
 };
@@ -145,7 +154,8 @@ function Chat({ s, a, settings, onEdit, onMemory }: Props & { settings: LlmSetti
           <div className="chat-intro">
             <p>
               <strong>Say what you want from this page.</strong> The assistant sees what you have selected, looks at the
-              page and sets up the panel for you: what to grab, its fields, how to tidy it.
+              page and sets up the panel for you: what to grab, its fields, how to tidy it. It has a cursor of its own on
+              the page, which you can watch: to show you what it means, and, when you allow it, to click, type and scroll.
             </p>
             <div className="chat-ideas">
               {ideas.map((idea) => (
@@ -166,7 +176,7 @@ function Chat({ s, a, settings, onEdit, onMemory }: Props & { settings: LlmSetti
             <Line key={line.id} line={line} />
           ),
         )}
-        <RunQuestion />
+        <Question />
         {/* While the thinking is being written into the conversation, it says so itself. */}
         {busy && busy !== 'writing' && !(busy === 'thinking' && shown.some((line) => line.kind === 'thought' && line.live)) && (
           <p className="chat-busy" role="status">
@@ -566,6 +576,7 @@ function Line({ line }: { line: Exclude<Shown, MemoryLine | ThoughtLine> }) {
         {line.name}({line.args})
         {line.result && `\n\n${line.result}`}
       </pre>
+      {line.picture && <img className="chat-shot" src={line.picture} alt="The screenshot of the page that the assistant was given" />}
     </details>
   );
 }

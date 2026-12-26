@@ -3,13 +3,33 @@ import { byteLength, cleanHtml, OWN_UI } from '@/lib/clean';
 import { elementToRow, fieldValue } from '@/lib/extract';
 import { findText, htmlOf, outline, probe, selectionReport } from '@/lib/inspect';
 import { applyEdit, listScripts, PAGE_EVENTS, scriptCode, stripHandlers } from '@/lib/page-edit';
+import {
+  type Aim,
+  aim,
+  clickables,
+  cursorStyle,
+  eyesOf,
+  glideTime,
+  hover,
+  makeCursor,
+  type Point,
+  press,
+  pressKey,
+  ringStyle,
+  scrollPage,
+  type Target,
+  typeInto,
+} from '@/lib/pointer';
 import { chosen, relativeSelector, similarSelectors, suggestFieldName, uniqueSelector } from '@/lib/selector';
+import { searchResults } from '@/lib/web';
 import type {
+  AfterAction,
   Field,
   FieldPick,
   FromPage,
   Ladder,
   LoginStep,
+  Look,
   PageInfo,
   PickMode,
   ScanResult,
@@ -422,6 +442,141 @@ function start() {
     return gone;
   }
 
+  // ── The assistant's mouse and keyboard ────────────────────────────────
+  // See lib/pointer.ts. The cursor is a picture drawn over the page: it
+  // glides to where the assistant points, so that you can follow it, and
+  // what it does there is sent to the page as the events of a real mouse.
+
+  const eyes = eyesOf(document);
+  const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+  let cursor: HTMLElement | null = null;
+  let cursorAt: Point | null = null;
+  /** What the cursor was last moved to, and what it was over before. */
+  let aimed: Aim | null = null;
+  let under: Element | null = null;
+  let ring: HTMLElement | null = null;
+  let ringTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Whether the page changed since the assistant last did something to it. */
+  let watch: { changed: boolean; observer: MutationObserver } | null = null;
+
+  const isOwnNode = (node: Node) => node instanceof Element && isOurs(node);
+
+  /** A change of the page's own, not one of SiteJanitor's (its cursor, its outlines). */
+  function fromPage(record: MutationRecord): boolean {
+    if (record.type === 'attributes') return !record.attributeName?.startsWith('data-sj-') && !isOwnNode(record.target);
+    if (record.type === 'childList') return ![...Array.from(record.addedNodes), ...Array.from(record.removedNodes)].every(isOwnNode) && !isOwnNode(record.target);
+    return !(record.target.parentElement && isOurs(record.target.parentElement));
+  }
+
+  function startWatch() {
+    watch?.observer.disconnect();
+    const mine = {
+      changed: false,
+      observer: new MutationObserver((records) => {
+        if (records.some(fromPage)) mine.changed = true;
+      }),
+    };
+    mine.observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+    watch = mine;
+  }
+
+  function hideRing() {
+    clearTimeout(ringTimer);
+    ring?.remove();
+    ring = null;
+  }
+
+  /** Draw a ring around what the assistant means: it beats three times, stays a moment, and goes. */
+  function showRing(el: Element) {
+    hideRing();
+    const first = eyes.box(el);
+    if (!first) return;
+    const mine = document.createElement('div');
+    mine.setAttribute(OWN_UI, '');
+    mine.style.cssText = ringStyle(first, false);
+    document.documentElement.append(mine);
+    ring = mine;
+    void mine.offsetWidth; // from here on, changes are animated
+    let beats = 0;
+    const beat = () => {
+      if (ring !== mine) return;
+      const box = el.isConnected ? eyes.box(el) : null;
+      if (!box || beats >= 7) return hideRing();
+      mine.style.cssText = ringStyle(box, beats % 2 === 0);
+      beats++;
+      ringTimer = setTimeout(beat, beats >= 6 ? 2600 : 470);
+    };
+    beat();
+    // It is drawn on the window, not on the page: when the page moves, it would point at something else.
+    window.addEventListener('scroll', hideRing, { capture: true, once: true });
+  }
+
+  /** Let the cursor travel to a point of the window. Resolves when it has arrived. */
+  async function moveCursor(to: Point) {
+    if (!cursor) {
+      cursor = makeCursor(document);
+      // It comes in at the middle of the window and travels from there: it never just appears on its target.
+      cursorAt = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+      cursor.style.cssText = cursorStyle(cursorAt, 0);
+    }
+    if (!cursor.isConnected) {
+      document.documentElement.append(cursor);
+      void cursor.offsetWidth;
+    }
+    const time = glideTime(cursorAt ?? to, to);
+    cursor.style.cssText = cursorStyle(to, time);
+    cursorAt = to;
+    // A short rest on arrival, so that it is seen where it stopped before anything happens there.
+    if (time) await sleep(time + 160);
+  }
+
+  function hidePointer() {
+    cursor?.remove();
+    cursor = null;
+    cursorAt = null;
+    aimed = null;
+    under = null;
+    hideRing();
+    watch?.observer.disconnect();
+    watch = null;
+  }
+
+  /** A ring that spreads from where the assistant clicked. */
+  function ripple(point: Point) {
+    const dot = document.createElement('div');
+    dot.setAttribute(OWN_UI, '');
+    const base = `all: initial; position: fixed; z-index: 2147483646; pointer-events: none; box-sizing: border-box;
+      left: ${Math.round(point.x - 15)}px; top: ${Math.round(point.y - 15)}px; width: 30px; height: 30px;
+      border-radius: 50%; border: 3px solid #0d9488; background: rgba(13, 148, 136, 0.25);
+      transition: transform 520ms ease-out, opacity 520ms ease-out;`;
+    dot.style.cssText = `${base} transform: scale(0.3); opacity: 1;`;
+    document.documentElement.append(dot);
+    void dot.offsetWidth;
+    dot.style.cssText = `${base} transform: scale(2.2); opacity: 0;`;
+    setTimeout(() => dot.remove(), 600);
+  }
+
+  /** Move the cursor to what is meant, and tell the page that the mouse is over it. */
+  async function aimAt(at: Target, withRing: boolean) {
+    if (mode) {
+      // The assistant's mouse and yours picking on the page do not go together.
+      stopPick();
+      notify({ type: 'pickCancelled' });
+    }
+    const found = aim(document, eyes, at);
+    if ('error' in found) {
+      aimed = null;
+      return found;
+    }
+    startWatch();
+    await moveCursor(found.point);
+    hover(found.target, under, found.point);
+    under = found.target;
+    aimed = found;
+    if (withRing) showRing(found.meant);
+    return found.report;
+  }
+
   // ── Talking to the side panel ─────────────────────────────────────────
 
   function handle(message: ToPage): unknown {
@@ -515,22 +670,81 @@ function start() {
       }
       case 'stopScripts':
         return stopScripts();
+      case 'look': {
+        const found = clickables(document, eyes, message.limit);
+        return { view: eyes.view(), cursor: cursor?.isConnected ? cursorAt : null, clickables: found.list, more: found.more } satisfies Look;
+      }
+      case 'aim':
+        return aimAt(message.at, message.ring === true);
+      case 'press': {
+        if (!aimed?.target.isConnected) return { error: 'gone' };
+        hideRing();
+        startWatch();
+        ripple(aimed.point);
+        return press(aimed, message.double === true);
+      }
+      case 'typeText': {
+        const start = message.aimed ? (aimed?.target.isConnected ? aimed.target : null) : null;
+        if (message.aimed && !start) return { error: 'no-field' };
+        startWatch();
+        return typeInto(document, start, message.text, message.append);
+      }
+      case 'pressKey':
+        startWatch();
+        return pressKey(document, eyes, message.key);
+      case 'scrollPage': {
+        hideRing();
+        const over = cursor?.isConnected && cursorAt ? eyes.at(cursorAt.x, cursorAt.y) : null;
+        return scrollPage(document, eyes, message.direction, message.pages, over && !isOurs(over) ? over : null);
+      }
+      case 'goBack':
+        startWatch();
+        history.back();
+        return true;
+      case 'after': {
+        const seen: AfterAction = { watched: watch !== null, changed: watch?.changed ?? false, url: location.href, title: document.title };
+        watch?.observer.disconnect();
+        watch = null;
+        return seen;
+      }
+      case 'hidePointer':
+        hidePointer();
+        return true;
+      case 'searchResults':
+        return searchResults(document, message.limit);
     }
   }
 
   browser.runtime.onMessage.addListener((message: ToPage, _sender, sendResponse) => {
-    sendResponse(handle(message) ?? true);
+    const answer = handle(message);
+    if (!(answer instanceof Promise)) {
+      sendResponse(answer ?? true);
+      return;
+    }
+    // The cursor takes a moment to travel: the answer follows when it has arrived.
+    void answer.then(
+      (value) => sendResponse(value ?? true),
+      () => sendResponse(null),
+    );
+    return true;
   });
 
   // The side panel holds a connection open while it is looking at this tab.
   // When it goes away (closed, or switched to another tab), tidy up.
+  let lines = 0;
   browser.runtime.onConnect.addListener((port) => {
     if (port.name !== 'sitejanitor') return;
+    lines++;
     port.onDisconnect.addListener(() => {
+      lines--;
       stopPick();
       stopRecord();
       setMarks([]);
       setHover(null);
+      // The panel also lets go for a moment when it looks at the page afresh: the cursor stays for that.
+      setTimeout(() => {
+        if (lines === 0) hidePointer();
+      }, 1500);
     });
   });
 }

@@ -61,7 +61,8 @@ export function estimateRequest(messages: readonly WireMessage[], tools: readonl
 }
 
 /** Tokens the pictures and recordings in a conversation take. */
-export const filesIn = (history: readonly Turn[]) => history.reduce((sum, turn) => sum + (turn.role === 'user' ? tokensOf(turn.files) : 0), 0);
+export const filesIn = (history: readonly Turn[]) =>
+  history.reduce((sum, turn) => sum + (turn.role === 'user' || turn.role === 'tool' ? tokensOf(turn.files) : 0), 0);
 
 // ── The conversation as text ───────────────────────────────────────────────
 

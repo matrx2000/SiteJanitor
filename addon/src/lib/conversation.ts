@@ -11,8 +11,11 @@ export type Turn =
   /** `state`: the panel as it was when the message was sent. `files`: pictures and recordings that came with it. */
   | { role: 'user'; text: string; state?: string; files?: Attachment[] }
   | { role: 'assistant'; text: string; calls: ToolCall[] }
-  /** `missed`: the tool ran but did not get there (a selector that matches nothing, a change that leaves a problem). */
-  | { role: 'tool'; id: string; name: string; text: string; failed?: boolean; missed?: boolean };
+  /**
+   * `missed`: the tool ran but did not get there (a selector that matches nothing, a change that leaves a problem).
+   * `files`: pictures that came with the result (a screenshot of the page).
+   */
+  | { role: 'tool'; id: string; name: string; text: string; failed?: boolean; missed?: boolean; files?: Attachment[] };
 
 export function checkpointText(turn: Extract<Turn, { role: 'checkpoint' }>): string {
   return [
@@ -50,6 +53,31 @@ export function dropFiles(history: Turn[], why = 'the model could not take it'):
   }
   return dropped;
 }
+
+/**
+ * Take the pictures out of all tool results but the newest `keep` that have
+ * one, leaving a line that says `why`. A screenshot takes much room, and an
+ * older one shows a page that has moved on. Returns how many were taken out.
+ */
+export function dropShots(history: Turn[], keep: number, why: string): number {
+  let dropped = 0;
+  let kept = 0;
+  for (let at = history.length - 1; at >= 0; at--) {
+    const turn = history[at]!;
+    if (turn.role !== 'tool' || !turn.files?.length) continue;
+    if (kept < keep) {
+      kept++;
+      continue;
+    }
+    dropped += turn.files.length;
+    turn.text = `${turn.text}\n[${why}]`;
+    delete turn.files;
+  }
+  return dropped;
+}
+
+/** The line a screenshot is introduced with, where it follows the tool result as a message of its own. */
+const shotNote = (name: string) => `[The picture that came with the result of ${name}]`;
 
 /** How tools are explained to a model that cannot be given them the regular way. */
 export function toolsAsText(tools: ToolSpec[]): string {
@@ -94,7 +122,19 @@ export function toWire(history: readonly Turn[], { system, textTools }: WireOpti
     }
   };
 
+  /**
+   * A tool's result is text: the regular way has no place in it for a
+   * picture. So a screenshot follows as a user message, after all the
+   * results of the same step (which must stay together).
+   */
+  let shots: { name: string; files: Attachment[] }[] = [];
+  const showShots = () => {
+    for (const shot of shots) user(shotNote(shot.name), shot.files);
+    shots = [];
+  };
+
   history.forEach((turn, at) => {
+    if (turn.role !== 'tool') showShots();
     if (turn.role === 'checkpoint') {
       user(checkpointText(turn));
     } else if (turn.role === 'user') {
@@ -114,10 +154,12 @@ export function toWire(history: readonly Turn[], { system, textTools }: WireOpti
         });
       }
     } else if (textTools) {
-      user(`<tool_result name="${turn.name}">\n${turn.text}\n</tool_result>`);
+      user(`<tool_result name="${turn.name}">\n${turn.text}\n</tool_result>`, turn.files);
     } else {
       out.push({ role: 'tool', tool_call_id: turn.id, content: turn.text });
+      if (turn.files?.length) shots.push({ name: turn.name, files: turn.files });
     }
   });
+  showShots();
   return out;
 }

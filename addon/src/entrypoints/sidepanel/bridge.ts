@@ -10,7 +10,7 @@ import type { PageInfo, ToPage } from '@/lib/types';
  */
 
 /** For development: open sidepanel.html?tabId=123 in a normal tab to drive tab 123. */
-const forcedTabId = Number(new URLSearchParams(location.search).get('tabId')) || null;
+let forcedTabId = Number(new URLSearchParams(location.search).get('tabId')) || null;
 
 /** True when the panel is pinned to one tab instead of following the active one. */
 export const pinnedToTab = forcedTabId !== null;
@@ -83,6 +83,56 @@ export async function runScript(tabId: number, code: string, limit: number): Pro
 /** Stop what the page's JavaScript has going. Null when the page cannot be reached. */
 export async function freezeScripts(tabId: number): Promise<Frozen | null> {
   return (await inPage(tabId, freezePage, [])) ?? null;
+}
+
+/**
+ * A picture of what a tab shows of its page, as a data: address. The browser
+ * takes it of the page alone: not of its own toolbars or this panel, not of
+ * other tabs, and not of the desktop. 'not-front': the tab is not the one in
+ * front of its window, so there is nothing of it to take a picture of. Null:
+ * the browser would not.
+ */
+export async function captureTab(tabId: number): Promise<string | 'not-front' | null> {
+  let windowId: number;
+  try {
+    const tab = await browser.tabs.get(tabId);
+    if (!tab.active) return 'not-front';
+    windowId = tab.windowId;
+  } catch {
+    return null;
+  }
+  // The browser takes only so many pictures a second: a second try, a little later.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      return await browser.tabs.captureVisibleTab(windowId, { format: 'jpeg', quality: 90 });
+    } catch {
+      await sleep(700);
+    }
+  }
+  return null;
+}
+
+/** True while a tab is loading a page. */
+export async function tabLoading(tabId: number): Promise<boolean> {
+  try {
+    return (await browser.tabs.get(tabId)).status === 'loading';
+  } catch {
+    return false;
+  }
+}
+
+/** Open an address in a new tab, in front. Null when the browser would not. */
+export async function openTab(url: string): Promise<number | null> {
+  try {
+    // Pinned to a tab (development): the new tab opens beside that one, and the pin moves to it,
+    // as the real panel moves on to the tab that comes to the front.
+    const beside = forcedTabId ? { windowId: (await browser.tabs.get(forcedTabId)).windowId } : {};
+    const id = (await browser.tabs.create({ url, active: true, ...beside })).id ?? null;
+    if (forcedTabId && id !== null) forcedTabId = id;
+    return id;
+  } catch {
+    return null;
+  }
 }
 
 /** Keeps a line open to the page so it can tidy up when the panel goes away. */
@@ -162,6 +212,35 @@ export function requestOrigin(address: string): Promise<boolean> {
   const pattern = originPattern(address);
   if (!pattern) return Promise.resolve(false);
   return browser.permissions.request({ origins: [pattern] }).catch(() => false);
+}
+
+/**
+ * The sites of these addresses that SiteJanitor may not see by itself yet, as
+ * the patterns the browser grants access by. The access that comes with the
+ * toolbar button does not count: it ends as soon as the tab loads another
+ * page, which is just what a click of the assistant can bring about.
+ */
+export async function originsMissing(addresses: string[]): Promise<string[]> {
+  const patterns = new Set<string>();
+  for (const address of addresses) {
+    const pattern = originPattern(address);
+    if (pattern && /^https?:/.test(pattern)) patterns.add(pattern);
+  }
+  const missing: string[] = [];
+  for (const pattern of patterns) {
+    try {
+      if (!(await browser.permissions.contains({ origins: [pattern] }))) missing.push(pattern);
+    } catch {
+      // Not a site the browser gives access to.
+    }
+  }
+  return missing;
+}
+
+/** Ask the browser for access to these sites (patterns from originsMissing), in one question. Must be called straight from a click. */
+export function requestOrigins(patterns: string[]): Promise<boolean> {
+  if (!patterns.length) return Promise.resolve(true);
+  return browser.permissions.request({ origins: patterns }).catch(() => false);
 }
 
 const MODEL_RULE = 1;

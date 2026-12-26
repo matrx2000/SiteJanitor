@@ -92,6 +92,31 @@ async function readAudio(file: File): Promise<Attachment> {
   };
 }
 
+/**
+ * A picture the browser took of the page (a data: address), made small
+ * enough for a model: its longer side at most `max` pixels.
+ */
+export async function readShot(dataUrl: string, max: number): Promise<{ file: Attachment; width: number; height: number }> {
+  const bytes = Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(',') + 1)), (char) => char.charCodeAt(0));
+  const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
+  try {
+    const size = fitInside(bitmap.width, bitmap.height, max);
+    const sent = await asJpeg(canvasOf(bitmap, size.width, size.height));
+    return {
+      file: {
+        kind: 'image',
+        name: 'screenshot.jpg',
+        mime: 'image/jpeg',
+        data: toBase64(new Uint8Array(await sent.arrayBuffer())),
+        tokens: imageTokens(size.width, size.height),
+      },
+      ...size,
+    };
+  } finally {
+    bitmap.close();
+  }
+}
+
 /** Whether a file is something the assistant can be given at all. */
 export const mediaKind = (file: File) => kindOf(file.type, file.name);
 

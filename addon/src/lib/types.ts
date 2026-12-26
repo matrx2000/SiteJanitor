@@ -1,4 +1,5 @@
 import type { PageEdit } from './page-edit';
+import type { Clickable, Direction, Target, Viewport } from './pointer';
 
 /** One extracted item, as shown in the results list. */
 export interface Row {
@@ -153,7 +154,44 @@ export type ToPage =
   | { type: 'scriptCode'; number: number; from: number; budget: number }
   | { type: 'editPage'; edit: PageEdit }
   | { type: 'undoEdit'; all?: boolean }
-  | { type: 'stopScripts' };
+  | { type: 'stopScripts' }
+  // The assistant's eyes, mouse and keyboard (see lib/pointer.ts).
+  /** What is in the window: its size and place, where the cursor is, and what can be clicked. */
+  | { type: 'look'; limit: number }
+  /** Move the cursor to something. `ring`: draw a ring around it, to show the user what is meant. */
+  | { type: 'aim'; at: Target; ring?: boolean }
+  /** Click what the cursor was last moved to. */
+  | { type: 'press'; double?: boolean }
+  /** Type into what the cursor was last moved to (`aimed`), or into what has the focus. */
+  | { type: 'typeText'; text: string; append: boolean; aimed: boolean }
+  | { type: 'pressKey'; key: string }
+  | { type: 'scrollPage'; direction: Direction; pages: number }
+  | { type: 'goBack' }
+  /** What the page did since the last click, key or text. */
+  | { type: 'after' }
+  | { type: 'hidePointer' }
+  /** The results on a page of search results (see lib/web.ts). */
+  | { type: 'searchResults'; limit: number };
+
+/** What the page says it did after the assistant acted on it. */
+export interface AfterAction {
+  /** False when this is another page than the one that was acted on. */
+  watched: boolean;
+  /** Something on the page changed. */
+  changed: boolean;
+  url: string;
+  title: string;
+}
+
+/** What is in the window, for a screenshot. Places are in the window's own (CSS) pixels. */
+export interface Look {
+  view: Viewport;
+  /** Where the assistant's cursor is, when it is shown. */
+  cursor: { x: number; y: number } | null;
+  clickables: Clickable[];
+  /** How many more things can be clicked than are listed. */
+  more: number;
+}
 
 /** Messages the page sends to the side panel. */
 export type FromPage =

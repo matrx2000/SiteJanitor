@@ -908,6 +908,9 @@ https://shop.example/p/2`}</Code>
             <li>&quot;The rating has a star in front of it. I only want the number.&quot;</li>
             <li>&quot;Keep only the rows that link to a PDF.&quot;</li>
             <li>&quot;Remove the cookie bar and the banner at the top.&quot;</li>
+            <li>&quot;Show me where the delivery costs are on this page.&quot;</li>
+            <li>&quot;Go to the next page and tell me what is new there.&quot;</li>
+            <li>&quot;Search the internet for reviews of this tent.&quot;</li>
           </ul>
           <table>
             <tbody>
@@ -923,8 +926,38 @@ https://shop.example/p/2`}</Code>
               <tr>
                 <th>It cannot</th>
                 <td>
-                  Copy or save an export, download files, save a recipe, publish, use a sign-in or open another page. It
-                  tells you which button to press. Everything it does can be seen in the panel.
+                  Copy or save an export, download files, save a recipe, publish or use a sign-in. It tells you which
+                  button to press. Everything it does can be seen in the panel.
+                </td>
+              </tr>
+              <tr>
+                <th>Mouse and keyboard</th>
+                <td>
+                  The assistant has a cursor of its own on the page: a teal arrow that glides to where it goes, so that
+                  you can follow it. It points at what it means, with a ring around it, scrolls and goes back a page
+                  without asking. Before it clicks, types or presses a key, the arrow is already where it would act and
+                  you choose <Ui>Allow</Ui>, <Ui>Allow, and don&apos;t ask again in this chat</Ui> (for that site) or{' '}
+                  <Ui>Don&apos;t allow</Ui>. It acts as you, with everything you are signed in to there. It never types
+                  into a password field. Your browser may then ask to let SiteJanitor see the site: without that, the
+                  assistant loses the page as soon as a click opens another one.
+                </td>
+              </tr>
+              <tr>
+                <th>Screenshots</th>
+                <td>
+                  A model that takes pictures can look at the page as you see it. The picture is of the web page in the
+                  tab only: not of the browser&apos;s toolbars, this panel, other tabs or your desktop. It goes to the
+                  model you connected and nowhere else. Browsers allow such a picture only on a page where you clicked
+                  the SiteJanitor button, or when you chose <Ui>On every site, automatically</Ui> under the shield: choose that when
+                  the assistant is to look at pages it opens itself.
+                </td>
+              </tr>
+              <tr>
+                <th>Search and new tabs</th>
+                <td>
+                  For what the page does not hold, the assistant can search the internet (DuckDuckGo) or open an address
+                  in a new tab, and carries on there. You are shown the search words or the address and asked every
+                  time: <Ui>Search</Ui> or <Ui>Open it</Ui>. There is no &quot;don&apos;t ask again&quot; for these.
                 </td>
               </tr>
               <tr>
@@ -1046,8 +1079,14 @@ https://shop.example/p/2`}</Code>
               <a href="#assistant-memory">memory</a>.
             </li>
             <li>
-              Text on a web page can be written to mislead a model. The assistant treats it as data, and has no way to
-              send anything anywhere, but it can still be talked into a wrong selection.
+              Text on a web page, in a screenshot or in a search result can be written to mislead a model. The
+              assistant treats it as data, and cannot click, type, run code, search or open a tab without your yes, but
+              it can still be talked into a wrong selection or into asking for something you did not want: read what a
+              question says before you allow it.
+            </li>
+            <li>
+              A site can tell the assistant&apos;s clicks and typing from a person&apos;s. Most take them; some ignore
+              them, and what browsers reserve for a real click (choosing a file, a pop-up window) does not happen.
             </li>
           </ul>
         </Split>

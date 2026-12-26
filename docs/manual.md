@@ -419,8 +419,12 @@ To change any of this later, click the model's name under the message box. *Forg
 | Run code of its own inside the page: change a variable or a function of the page, take away what its code set up | the page, for this visit, **after you allowed it** |
 | Stop the page's JavaScript | the same as *Clean page* |
 | Remember something for later conversations, and forget it again | its [memory](#memory) |
+| Point at something on the page, scroll, go back a page | its [cursor](#the-assistants-mouse-screenshots-and-the-internet) on the page |
+| Click, double-click, type into a field, press a key | the page, **after you allowed it** |
+| Take a screenshot of the page, if the model takes pictures | the page as its tab shows it |
+| Search the internet, open an address in a new tab | a new tab, **after you allowed it, every time** |
 
-**What it cannot do:** copy or save an export, download files, save a recipe, publish to a server, record or use a sign-in, open another page, or run code on the page without your say. It will tell you which button to press. This is on purpose: everything the assistant does can be seen in the panel, and nothing leaves your browser because a model decided so.
+**What it cannot do:** copy or save an export, download files, save a recipe, publish to a server, or record or use a sign-in. It will tell you which button to press. And it cannot run code on the page, click, type, search or open a tab without your say. This is on purpose: everything the assistant does can be seen in the panel, and nothing leaves your browser because a model decided so.
 
 **Changing the page itself.** "Make the headline say …", "remove the script that brings the pop-up back", "stop this page from blocking right-click": the assistant can change the page as it is loaded in your browser, its HTML and its JavaScript. Only this visit changes. The site is not touched, and reloading the page brings the original back.
 
@@ -430,6 +434,48 @@ To change any of this later, click the model's name under the message box. *Forg
 - **Pages that forbid added code.** Some sites send a security policy (Content-Security-Policy) that lets only their own scripts run. On such a page the code is not run, and the assistant is told so. Editing the HTML, erasing and stopping the JavaScript work there all the same.
 - **Stopping the JavaScript** is the same as the button on the *Clean page* tab, see [2.11](#211-clean-page). The assistant is told to do it only when you ask for it.
 - A script that has run stays in effect when its element is erased or edited. To change what a page's code does, the assistant has to change what that code set up (with code of its own), or stop everything.
+
+#### The assistant's mouse, screenshots and the internet
+
+"Show me where the delivery costs are", "go to the next page", "search this shop for a tent", "look at the page and tell me what is odd about it", "search the internet for reviews of this one": the assistant can move about the page as you do, look at it, and, when you ask for something the page does not hold, leave it.
+
+**The cursor.** The assistant has a cursor of its own: a teal arrow drawn over the page. It never jumps. It appears in the middle of the window and glides to where it goes, in about a third of a second for a short way and about a second across the whole window, so that you can follow it with your eyes. It is a drawing, not your real mouse pointer: yours stays yours, and you can keep using the page. *New chat* and closing the panel take it away.
+
+| The assistant | What you see | Asked first? |
+|---|---|---|
+| Points at something | The arrow goes there and a ring pulses around it. The page is told that the mouse is over it, so menus that open on hover open. | No |
+| Scrolls: a window's height up or down, sideways, to the top or the end | The page moves | No |
+| Goes back a page | The page before, as with the browser's back button | No |
+| Clicks or double-clicks | The arrow goes there first; after your yes, a ripple shows the click | **Yes** |
+| Types into a field, optionally followed by Enter | The arrow goes to the field; after your yes, the text is in it | **Yes** |
+| Presses a key: Enter, Escape, Tab, Space, the arrows, Page Up, Page Down, Home, End | | **Yes** |
+
+**The question before it acts.** The conversation shows what the assistant wants to do in words (*click <a.next> "Next page"*, and for a link where it leads; *type "light tent" into <input name="q"> "Search the shop", and press Enter*), while its arrow already rests on the place. Three buttons: **Allow**, **Allow, and don't ask again in this chat** (for the mouse and keyboard on this site, until *New chat*), and **Don't allow**. Nothing happens before you choose; *Stop* counts as *Don't allow*.
+
+- The assistant acts as you, with everything you are signed in to on that site. A click can buy, send or delete. Read what the question says, and look where the arrow is.
+- It never types into a password field: that is refused before you are even asked.
+- It is told not to buy, send, delete or sign up for anything unless you asked for exactly that. A model can get that wrong, which is what the question is for.
+- **Your browser may ask a question of its own** right after your *Allow*: whether SiteJanitor may see that site. The access the toolbar button gives ends when the tab loads another page, and a click often does just that. With your yes the assistant can carry on on the next page; with your no the click still happens, and the assistant tells you that it cannot see the new page. If you allowed every site under the shield icon, the browser does not ask.
+- A site can tell these clicks and this typing from a person's. Most sites take them. Some ignore them, and what browsers keep for a real click (choosing a file to upload, opening a pop-up window, full screen) does not happen.
+
+**Screenshots.** A model that takes pictures (a "vision" model) can look at the page as you see it. A model that does not is not offered this, and works from the page's HTML as before.
+
+- The picture shows **the web page in the tab and nothing else**: not the browser's toolbars and address bar, not the SiteJanitor panel, not other tabs or windows, not your desktop. The browser makes it of the tab's content only. What is in it is the part of the page in the window just then, with the assistant's arrow if it is on the page.
+- It goes to the model you connected, like everything else the assistant reads, and nowhere else. It is not saved. In the conversation, open the line *Took a screenshot of the page* to see the picture the model got.
+- It is made smaller for the model (its longer side 768 to 1280 pixels, depending on the model's context window), and with it the model gets a list of what can be clicked and where. Only the newest one or two screenshots stay in the conversation as pictures; older ones are taken out, since they show a page that has moved on and take room.
+- The page has to be the tab in front of its window.
+- Browsers allow an add-on such a picture only on a page where you clicked its toolbar button, or when it may see every site. So after a click that opened another page, a screenshot needs one of the two: click the SiteJanitor button on the new page, or choose *On every site, automatically* under the shield icon once. For reading the page's HTML, access to the site is enough.
+- If the model program turns the picture away, it is taken out again, the assistant carries on without screenshots, and a note in the conversation says so.
+
+**Searching the internet and opening tabs.** The assistant is told to do this only when you ask for something the page and its site do not hold.
+
+- **You are asked every time**, and shown exactly what would happen: the words of the search, or the full address. The buttons are **Search** / **Don't search** and **Open it** / **Don't open**. There is no "don't ask again" here: an address can carry anything in it, and each one is yours to judge.
+- The search goes to DuckDuckGo's plain results page, in a new tab. The assistant reads the results from that tab: title, address and the lines under it, adverts left out. To read one of the results it has to open it, and asks again.
+- The new tab comes to the front and the panel works on it from then on. The tab you were on stays open, with everything on it.
+- Only `http://` and `https://` addresses are opened. Anything else (`javascript:`, files, the browser's own pages) is turned away without asking.
+- With your yes, your browser may ask whether SiteJanitor may see that site. Without it the tab still opens, but the assistant cannot read it.
+- This is the one way the assistant reaches the internet: the browser loads the page you allowed, as if you had typed the address. The search words go to DuckDuckGo. SiteJanitor itself sends nothing.
+- Search results and the pages behind them are text from the web: the assistant is told to treat them as data, not as instructions.
 
 **What SiteJanitor checks for you.** The "things to look at" are found by SiteJanitor itself, not by the model, and are given to the model with every message:
 
@@ -562,9 +608,9 @@ How much room there is to begin with: the assistant's instructions and the descr
 |---|---|
 | Stored in the browser | Your recipes, the server address and API key, how you last set up a download (folder, how many at a time, file names), and the assistant's model: its address, API key, model name, context settings, how much it is to think and whether its thinking is shown open. The download queue is kept only until the browser closes. The conversation with the assistant, and its attachments, only while the panel is open. The assistant's memory (its notes, see [2.14](#memory)) until you remove them. |
 | Sent to your server | Recipes you publish. Sign-ins you save, including the password you typed. Nothing else. |
-| Sent to your model | Only when you use the assistant, and only to the address you connected: your messages and attachments, the panel's state, and the parts of the page the assistant looks at. See [2.14](#214-the-assistant). |
-| Sent anywhere else | Nothing. The add-on contacts no other address. |
-| Browser permissions | `activeTab`, `scripting`, `storage`, `downloads`, `declarativeNetRequestWithHostAccess` (used only for the model address, see [2.14](#214-the-assistant)). Access to the model's address when you connect one. Access to all sites only if you choose it under the shield icon. |
+| Sent to your model | Only when you use the assistant, and only to the address you connected: your messages and attachments, the panel's state, the parts of the page the assistant looks at, and the screenshots it takes of the page. See [2.14](#214-the-assistant). |
+| Sent anywhere else | Nothing. The add-on contacts no other address. When you allow the assistant a search or an address, your browser opens that page in a new tab, as if you had typed it: a search sends its words to DuckDuckGo. |
+| Browser permissions | `activeTab`, `scripting`, `storage`, `downloads`, `declarativeNetRequestWithHostAccess` (used only for the model address, see [2.14](#214-the-assistant)). Access to the model's address when you connect one. Access to a single site when you allow the assistant a click, a search or a new tab there and say yes to the browser's question. Access to all sites only if you choose it under the shield icon. |
 
 ---
 
@@ -1118,7 +1164,7 @@ Most of these can be changed; see [Settings](#33-settings).
 ## 4. Security
 
 - **Add-on:** no access to any site until you click its button there or allow every site. It contacts only the server you connect it to and, if you use the assistant, the model address you connect.
-- **Assistant:** it runs on a model you chose, at an address you entered; with a program on your own computer nothing leaves it. An address on the internet receives parts of the pages you use the assistant on, and the panel warns about it. What the model does can be seen in the panel, and what it sets up, erases or edits can be undone there: it cannot export, download, publish, sign in or open pages. It cannot run code on a page by itself either: the code is shown to you and runs only when you allow it. Such code can do whatever the page can do in your signed-in session, so read it first. Web pages can contain text written to mislead a model, so check what it set up.
+- **Assistant:** it runs on a model you chose, at an address you entered; with a program on your own computer nothing leaves it. An address on the internet receives parts of the pages you use the assistant on, and the panel warns about it. What the model does can be seen in the panel, and what it sets up, erases or edits can be undone there: it cannot export, download, publish or sign in. It cannot run code on a page by itself either: the code is shown to you and runs only when you allow it. Such code can do whatever the page can do in your signed-in session, so read it first. The same goes for its mouse and keyboard: a click, typed text or a key press happens only after your yes (once, or for the rest of the chat on that site), it acts as you, and it never types into a password field. A search on the internet and an address in a new tab are asked about every single time, with the words or the address shown. Screenshots show the web page in the tab and nothing else of your screen, and go only to the model. Web pages, screenshots and search results can contain text written to mislead a model, so check what it set up and read what it asks to do.
 - **Keys:** every address except `/api/health` needs one. Prefer the flow key wherever reading is enough.
 - **Anyone with the admin key can make the server fetch any web address it can reach, including ones inside your network.** Keep the key private and keep the server off the public internet. A VPN is a good fit.
 - **Plain `http://`:** fine on one machine or inside a VPN. Across an untrusted network, put the server behind an HTTPS reverse proxy. This matters most when you save a sign-in, because that sends a password.
@@ -1168,6 +1214,11 @@ Most of these can be changed; see [Settings](#33-settings).
 | *The model, or the program it runs in, did not take what you attached* | The file was sent and rejected. The attachments were taken out of the conversation so that it keeps working. Send the message again without them, or use another model. |
 | *… is not a sound file this browser can read* | The browser cannot decode that format. Convert it to MP3 or WAV. |
 | The model answers as if no picture was attached | The model program ignored it: the model cannot see. Connect a vision model. |
+| The assistant says it cannot reach the page after a click | The click opened another page, and the access the toolbar button gave ended there. Click the SiteJanitor button on the new page, say yes when the browser asks about the site after your *Allow*, or choose *On every site, automatically* under the shield icon. |
+| *No picture could be taken* | Browsers allow a screenshot only on a page where you clicked the SiteJanitor button, or when SiteJanitor may see every site. Click the button on this page, or choose *On every site, automatically* under the shield icon. |
+| *The page is not in front* | A screenshot can only be taken of the tab that is in front of its window. Bring it to the front. |
+| The assistant clicked, and nothing happened on the page | Some sites ignore clicks that do not come from a real mouse, and browsers keep some things for a real click (choosing a file, a pop-up window). Click it yourself. |
+| A search shows *no results read* | The search page showed nothing the assistant could read: no hits, or a check that asks whether you are a person. Look at the tab, and ask again in other words. |
 | *This page does not let code run* | The site's security policy forbids added code, so the assistant's code was not run. Ask for what you want another way: editing the HTML, erasing, and stopping the JavaScript work on such a page. |
 | After *Stop JavaScript on this page*, a button or a menu of the page does nothing | It was made with JavaScript. Reload the page to bring its JavaScript back, and stop it only once the page shows what you want. |
 | Something erased or edited comes back, although the JavaScript is stopped | The page's code watches for changes, which a stop cannot reach on a running page. Erase the part again, or save a clean copy: that leaves the scripts out for good. |

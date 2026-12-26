@@ -21,6 +21,9 @@ import {
   UNKNOWN_THINKING,
 } from '@/lib/llm';
 import type { ScriptCode, Scripts } from '@/lib/page-edit';
+import { type AimProblem, type AimReport, isKey, type KeyPressed, type Pressed, type Scrolled, type Target, type Typed, type TypeProblem, type Viewport } from '@/lib/pointer';
+import { type Place, type PlaceProblem, type Pointed, REPEATABLE, SCREENSHOT_TOOL, shotSide } from '@/lib/pointer-tools';
+import type { SearchResult } from '@/lib/web';
 import {
   addNote,
   emptyNotebook,
@@ -39,10 +42,10 @@ import {
   siteOf,
 } from '@/lib/notes';
 import { type Panel, panelState, runTool, TOOLS } from '@/lib/tools';
-import type { ToPage } from '@/lib/types';
-import { AttachError, mediaKind, readAttachment } from './attach';
+import type { AfterAction, Look, ToPage } from '@/lib/types';
+import { AttachError, mediaKind, readAttachment, readShot } from './attach';
 import { passAsLocal } from './bridge';
-import { askToRun, cancelAsk, forgetTrust } from './consent';
+import { askToAct, askToOpen, askToRun, cancelAsk, forgetTrust } from './consent';
 import type { Peek, Session } from './session';
 
 /**
@@ -59,8 +62,12 @@ import type { Peek, Session } from './session';
 
 const KEY = 'llm';
 const NOTES_KEY = 'assistantNotes';
-/** The tools that work on the panel, and the two that work on the memory. */
+/** The tools that work on the panel and the page, and the two that work on the memory. */
 const ALL_TOOLS = [...TOOLS, ...NOTE_TOOLS];
+/** The same for a model that cannot look at pictures: a screenshot is of no use to it. */
+const BLIND_TOOLS = ALL_TOOLS.filter((tool) => tool.name !== SCREENSHOT_TOOL);
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 const MEMORY_FULL = `The memory is full: it holds ${MAX_NOTES} notes. Remove some under “Memory” first.`;
 /** Where Ollama listens, the most common local model server. */
 export const DEFAULT_LLM_ADDRESS = 'http://localhost:11434';
@@ -85,7 +92,8 @@ export type Shown =
   | { id: number; kind: 'assistant'; text: string; live: boolean }
   /** What the model reasoned before a reply or a step. `seconds`: how long it took, once it is over. */
   | { id: number; kind: 'thought'; text: string; live: boolean; seconds: number }
-  | { id: number; kind: 'tool'; name: string; args: string; short: string; result: string; state: 'running' | 'done' | 'failed' }
+  /** `picture`: the screenshot that came with the result, as a data: address. */
+  | { id: number; kind: 'tool'; name: string; args: string; short: string; result: string; state: 'running' | 'done' | 'failed'; picture?: string }
   | { id: number; kind: 'note'; text: string; detail?: string }
   /**
    * Something for the assistant's memory. 'asking': a lesson from failed
@@ -127,10 +135,54 @@ export function viewOf(now: Peek): PanelView {
   };
 }
 
-/** The tools' way into the panel: always the session as it is now, not as it was when a turn began. */
-function panelFor(session: () => Session): Panel {
+/** What the tools need to know about the model: its context window, and whether it can look at pictures (null: not known). */
+interface ModelFacts {
+  window(): number;
+  sees(): boolean | null;
+}
+
+/**
+ * The tools' way into the panel: always the session as it is now, not as it
+ * was when a turn began. `forget`: a new conversation starts.
+ */
+function panelFor(session: () => Session, model: ModelFacts): { panel: Panel; forget(): void } {
   const page = async <R,>(message: ToPage) => (await session().ask<R>(message)) ?? null;
-  return {
+  /** The page the assistant is on, for the question before it uses its mouse or keyboard. */
+  const here = () => {
+    const now = session().peek().page;
+    return { host: now?.host ?? '', url: now?.url ?? '' };
+  };
+
+  /**
+   * The newest screenshot: how many of its pixels make one of the window's,
+   * and the window as it was then (null once another page is open). The
+   * model gives places in the picture's pixels; the page takes the window's.
+   */
+  let shot: { scale: number; view: Viewport | null } | null = null;
+
+  const inPicture = (x: number, y: number) => (shot ? { x: Math.round(x * shot.scale), y: Math.round(y * shot.scale) } : null);
+  const pointed = ({ x, y, ...rest }: AimReport): Pointed => ({ ...rest, at: inPicture(x, y) });
+  /** Another page is open: places from the last screenshot mean nothing on it. */
+  const pageMoved = (moved: boolean) => {
+    if (moved && shot) shot = { ...shot, view: null };
+  };
+
+  /** Move the cursor to a place the model named. Null: the page cannot be reached. */
+  const aimAt = async (place: Place, ring: boolean): Promise<AimReport | PlaceProblem | null> => {
+    let at: Target;
+    if ('selector' in place) at = place;
+    else if (!shot) return { error: 'no-shot' };
+    else if (!shot.view) return { error: 'moved' };
+    else at = { x: place.x / shot.scale, y: place.y / shot.scale, seen: shot.view };
+    const aim = await page<AimReport | { error: AimProblem; detail?: string }>({ type: 'aim', at, ring });
+    // The page counts in its own pixels: the model is told the picture's.
+    if (aim && 'error' in aim && aim.error === 'outside' && shot?.view) {
+      return { error: 'outside', detail: `${Math.round(shot.view.width * shot.scale)} × ${Math.round(shot.view.height * shot.scale)}` };
+    }
+    return aim;
+  };
+
+  const panel: Panel = {
     view: () => viewOf(session().peek()),
     inspect: (budget) => page<SelectionReport>({ type: 'inspect', budget }),
     outline: () => page<Outline>({ type: 'outline' }),
@@ -156,6 +208,109 @@ function panelFor(session: () => Session): Panel {
       // Code runs on the page only when the user has seen it and said yes.
       if (!(await askToRun(code, why, now.page?.host ?? ''))) return 'denied';
       return (await session().runScript(code, limit)) ?? null;
+    },
+
+    // Eyes, mouse and keyboard on the page: see lib/pointer-tools.ts.
+    screenshot: async () => {
+      if (model.sees() === false) return { error: 'blind' };
+      const look = await page<Look>({ type: 'look', limit: 60 });
+      if (!look) return null;
+      const taken = await session().capture();
+      if (taken === undefined) return null;
+      if (taken === 'not-front') return { error: 'not-front' };
+      if (taken === null) return { error: 'refused' };
+      const read = await readShot(taken, shotSide(model.window()));
+      shot = { scale: read.width / Math.max(1, look.view.width), view: look.view };
+      return {
+        file: read.file,
+        width: read.width,
+        height: read.height,
+        view: look.view,
+        cursor: look.cursor ? inPicture(look.cursor.x, look.cursor.y) : null,
+        clickables: look.clickables.map((one) => ({ ...one, ...inPicture(one.x, one.y)! })),
+        more: look.more,
+      };
+    },
+    pointAt: async (place) => {
+      const aim = await aimAt(place, true);
+      if (!aim || 'error' in aim) return aim;
+      // What coming over it sets off (a menu that opens) has shown by now.
+      await sleep(250);
+      const seen = await page<AfterAction | true>({ type: 'after' });
+      return { ...pointed(aim), changed: seen !== null && seen !== true && seen.changed };
+    },
+    click: async (place, double) => {
+      // The cursor goes there first: the user sees where the click would land before saying yes.
+      const aim = await aimAt(place, false);
+      if (!aim || 'error' in aim) return aim;
+      if (!(await askToAct(`${double ? 'double-click' : 'click'} ${aim.what}`, here(), aim.link))) return 'denied';
+      // No answer: the click took the page away before it could give one.
+      const pressed = await page<Pressed | { error: 'gone' }>({ type: 'press', double });
+      if (pressed && 'error' in pressed) return { error: 'nothing' };
+      const now = await session().settle();
+      if (!now) return null;
+      pageMoved(now.moved);
+      return { aim: pointed(aim), pressed: pressed ?? {}, now };
+    },
+    typeText: async (place, text, append, enter) => {
+      let into = 'the field that has the text cursor';
+      if (place) {
+        const aim = await aimAt(place, false);
+        if (!aim || 'error' in aim) return aim;
+        if (aim.field === 'password') return { error: 'password' };
+        into = aim.what;
+      } else if (!session().peek().ready) return null;
+      if (!(await askToAct(`type ${JSON.stringify(clip(text, 80))} into ${into}${enter ? ', and press Enter' : ''}`, here()))) return 'denied';
+      const typed = await page<Typed | { error: TypeProblem; detail?: string }>({ type: 'typeText', text, append, aimed: place !== null });
+      if (!typed) return null;
+      if ('error' in typed) return typed;
+      const key = enter ? await page<KeyPressed | { error: 'unknown-key' }>({ type: 'pressKey', key: 'Enter' }) : null;
+      const now = await session().settle();
+      if (!now) return null;
+      pageMoved(now.moved);
+      return { typed, ...(key && !('error' in key) ? { entered: key } : {}), now };
+    },
+    pressKey: async (key) => {
+      if (!isKey(key)) return { error: 'unknown-key' };
+      if (!session().peek().ready) return null;
+      if (!(await askToAct(`press the ${key} key`, here()))) return 'denied';
+      const pressed = await page<KeyPressed | { error: 'unknown-key' }>({ type: 'pressKey', key });
+      if (pressed && 'error' in pressed) return pressed;
+      const now = await session().settle();
+      if (!now) return null;
+      pageMoved(now.moved);
+      // No answer from the page: the key took it away at once.
+      return { pressed: pressed ?? { key, on: '', effect: 'none' }, now };
+    },
+    scroll: async (direction, pages) => {
+      const done = await page<Scrolled>({ type: 'scrollPage', direction, pages });
+      // Pages that load more as they are scrolled have begun to by the next step.
+      if (done?.moved) await sleep(350);
+      return done;
+    },
+    goBack: async () => {
+      if (!(await page({ type: 'goBack' }))) return null;
+      const now = (await session().settle()) ?? null;
+      if (now) pageMoved(now.moved);
+      return now;
+    },
+
+    // Leaving the page: see lib/web-tools.ts. Neither happens without the user's yes to that one address.
+    openTab: async (url, search) => {
+      const allowed = await askToOpen(url, search);
+      if (!allowed) return 'denied';
+      const opened = (await session().openTab(url)) ?? null;
+      if (opened) pageMoved(true);
+      return opened;
+    },
+    results: (limit) => page<SearchResult[]>({ type: 'searchResults', limit }),
+  };
+
+  return {
+    panel,
+    forget() {
+      shot = null;
+      void session().ask({ type: 'hidePointer' });
     },
   };
 }
@@ -200,10 +355,12 @@ export function useAssistant(s: Session) {
 
   const session = useRef(s);
   session.current = s;
-  const panel = useRef<Panel>(panelFor(() => session.current)).current;
   const memory = useRef<Memory>(newMemory());
   const running = useRef<AbortController | null>(null);
   const current = useRef({ settings: null as LlmSettings | null, detected: null as number | null, senses: UNKNOWN_SENSES, pending: [] as Attachment[] });
+  const windowNow = () => current.current.settings?.window || current.current.detected || DEFAULT_WINDOW;
+  const hands = useRef(panelFor(() => session.current, { window: windowNow, sees: () => current.current.senses.images })).current;
+  const panel = hands.panel;
   /** `thought`: the line the model's reasoning is being written into, and `since` when it began. */
   const ids = useRef({ next: 1, live: 0, call: 0, thought: 0, since: 0 });
   /** The server would not take the amount of thinking that is set: it is no longer sent. */
@@ -274,7 +431,7 @@ export function useAssistant(s: Session) {
     });
   }, [measureSenses, measureThinking]);
 
-  const windowOf = () => current.current.settings?.window || current.current.detected || DEFAULT_WINDOW;
+  const windowOf = windowNow;
 
   /** Ask the server how large the model's window really is. It only knows once the model is loaded. */
   const measureWindow = useCallback(async () => {
@@ -323,7 +480,11 @@ export function useAssistant(s: Session) {
 
   const depsFor = useCallback(
     (model: LlmSettings): AgentDeps => ({
-      tools: ALL_TOOLS,
+      // Asked for at every step: a model that turns out not to take pictures loses the screenshot in the middle of the work.
+      get tools() {
+        return current.current.senses.images === false ? BLIND_TOOLS : ALL_TOOLS;
+      },
+      repeatable: (name) => REPEATABLE.has(name),
       chat: (request, on, signal) => talk(model, request, on, signal),
       run: async (name, args, budget) => {
         if (!isNoteTool(name)) return runTool(panel, name, args, budget);
@@ -348,7 +509,7 @@ export function useAssistant(s: Session) {
         : {}),
     }),
     // `book` is named so that what is sent, and its size, follow the notes as they change.
-    [panel, store, add, book, talk],
+    [panel, store, add, book, talk, senses],
   );
 
   const onEvent = useCallback(
@@ -388,8 +549,24 @@ export function useAssistant(s: Session) {
           setBusy('working');
           at.call = add({ kind: 'tool', name: event.call.name, args: event.call.arguments, short: '', result: '', state: 'running' });
           break;
-        case 'result':
-          change(at.call, { short: event.outcome.short, result: event.outcome.text, state: event.outcome.failed ? 'failed' : 'done' });
+        case 'result': {
+          const picture = event.outcome.files?.find((file) => file.kind === 'image');
+          change(at.call, {
+            short: event.outcome.short,
+            result: event.outcome.text,
+            state: event.outcome.failed ? 'failed' : 'done',
+            ...(picture ? { picture: `data:${picture.mime};base64,${picture.data}` } : {}),
+          });
+          break;
+        }
+        case 'no-pictures':
+          // From here on the model is known not to take pictures: it is no longer offered screenshots.
+          current.current.senses = { ...current.current.senses, images: false };
+          setSenses(current.current.senses);
+          add({
+            kind: 'note',
+            text: 'The model, or the program it runs in, did not take the screenshot. The assistant carries on without pictures: for screenshots, connect a model that can look at them (a “vision” model).',
+          });
           break;
         case 'compacting':
           setBusy('compacting');
@@ -571,12 +748,13 @@ export function useAssistant(s: Session) {
   const reset = useCallback(() => {
     running.current?.abort();
     forgetTrust();
+    hands.forget();
     memory.current = { ...newMemory(), textTools: memory.current.textTools, ratio: memory.current.ratio };
     ids.current.live = 0;
     ids.current.thought = 0;
     setShown([]);
     setUse(null);
-  }, []);
+  }, [hands]);
 
   const save = useCallback(
     async (next: LlmSettings) => {

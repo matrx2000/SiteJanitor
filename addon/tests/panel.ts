@@ -4,11 +4,65 @@ import { applyFilter, DEFAULT_FILTER } from '../src/lib/filter';
 import { findText, htmlOf, outline, probe, selectionReport } from '../src/lib/inspect';
 import { applyEdit, listScripts, scriptCode, stripHandlers } from '../src/lib/page-edit';
 import { runInPage } from '../src/lib/page-script';
+import { type Aim, aim, type AimReport, type Box, clickables, type Eyes, isKey, press, pressKey, type Target, typeInto, type Viewport } from '../src/lib/pointer';
+import type { PageNow, Place, PlaceProblem, Pointed } from '../src/lib/pointer-tools';
 import type { Panel } from '../src/lib/tools';
 import type { Field, FilterOptions, Row, Source } from '../src/lib/types';
+import { searchResults } from '../src/lib/web';
 
-/** What the user answers when the assistant asks to run code on the page. Tests set it. */
-export const consent = { allow: true, asked: [] as { code: string; why: string }[] };
+/**
+ * What the user answers when the assistant asks: to run code on the page
+ * (`asked`), to use its mouse or keyboard (`acts`), to open a tab (`opens`).
+ * `sees`: whether the model can look at pictures. Tests set these.
+ */
+export const consent = {
+  allow: true,
+  asked: [] as { code: string; why: string }[],
+  acts: [] as string[],
+  opens: [] as string[],
+  sees: true as boolean | null,
+  /** Whether the page in a tab that is opened can be reached. */
+  access: true,
+};
+
+export const resetConsent = () => Object.assign(consent, { allow: true, asked: [], acts: [], opens: [], sees: true, access: true });
+
+/** The window the tests look through. */
+export const WINDOW = { width: 1000, height: 600 };
+/** A screenshot in tests is half the window's size: places in it are not the window's. */
+export const SHOT_SCALE = 0.5;
+
+/**
+ * A layout for tests, which have no browser to lay a page out. An element is
+ * where its data-box="left,top,width,height" says. On a page that gives no
+ * places at all, every element gets a line of its own, in the order of the
+ * page. Hidden elements are nowhere.
+ */
+export function testEyes(doc: Document, view: Viewport = { ...WINDOW, scrollX: 0, scrollY: 0, pageWidth: 1000, pageHeight: 2400 }): Eyes {
+  const all = () => Array.from(doc.body.querySelectorAll('*')).filter((el) => !el.closest('[hidden], script, style'));
+  const box = (el: Element): Box | null => {
+    if (el.closest('[hidden], script, style')) return null;
+    const given = el.getAttribute('data-box');
+    if (given) {
+      const [left = 0, top = 0, width = 0, height = 0] = given.split(',').map(Number);
+      return { left, top, width, height };
+    }
+    if (doc.querySelector('[data-box]')) return null;
+    const line = all().indexOf(el);
+    return line < 0 ? null : { left: 10, top: 10 + 20 * line, width: 200, height: 18 };
+  };
+  return {
+    box,
+    at(x, y) {
+      const hit = all().filter((el) => {
+        const b = box(el);
+        return b !== null && x >= b.left && x < b.left + b.width && y >= b.top && y < b.top + b.height;
+      });
+      return hit.at(-1) ?? null;
+    },
+    view: () => view,
+  };
+}
 
 /**
  * A stand-in for the side panel and the page script, for tests: the same
@@ -25,6 +79,39 @@ export function testPanel(doc: Document = document) {
   const erased: { el: Element; parent: Node; next: Node | null }[][] = [];
   const edits: (() => void)[] = [];
   let scriptsOff = false;
+
+  // The assistant's mouse: as in the side panel (sidepanel/chat.ts), on the test's own layout.
+  const view: Viewport = { ...WINDOW, scrollX: 0, scrollY: 0, pageWidth: 1000, pageHeight: 2400 };
+  const eyes = testEyes(doc, view);
+  let shot: { view: Viewport | null } | null = null;
+  let cursor: { x: number; y: number } | null = null;
+  let aimed: Aim | null = null;
+  let address = 'https://shop.example/tents';
+  const inPicture = (x: number, y: number) => (shot ? { x: Math.round(x * SHOT_SCALE), y: Math.round(y * SHOT_SCALE) } : null);
+  const pointed = ({ x, y, ...rest }: AimReport): Pointed => ({ ...rest, at: inPicture(x, y) });
+  const aimAt = (place: Place): AimReport | PlaceProblem => {
+    let at: Target;
+    if ('selector' in place) at = place;
+    else if (!shot) return { error: 'no-shot' };
+    else if (!shot.view) return { error: 'moved' };
+    else at = { x: place.x / SHOT_SCALE, y: place.y / SHOT_SCALE, seen: shot.view };
+    const found = aim(doc, eyes, at);
+    if ('error' in found) return found;
+    aimed = found;
+    cursor = { x: found.report.x, y: found.report.y };
+    return found.report;
+  };
+  /** Do something to the page and say whether it changed. */
+  const acting = <T,>(act: () => T): { done: T; now: PageNow } => {
+    const before = doc.body.innerHTML;
+    const done = act();
+    scan();
+    return { done, now: { moved: false, changed: doc.body.innerHTML !== before, reachable: true, url: address, title: 'Tents' } };
+  };
+  const allowed = (what: string) => {
+    consent.acts.push(what);
+    return consent.allow;
+  };
 
   const scan = () => {
     rows = [];
@@ -50,7 +137,7 @@ export function testPanel(doc: Document = document) {
       const filtered = applyFilter(rows, filter);
       return {
         ready: true,
-        page: { url: 'https://shop.example/tents', host: 'shop.example', title: 'Tents', erased: erased.flat().length },
+        page: { url: address, host: new URL(address).hostname, title: 'Tents', erased: erased.flat().length },
         source,
         ladder: null,
         fields,
@@ -127,6 +214,73 @@ export function testPanel(doc: Document = document) {
       scan();
       return done;
     },
+
+    screenshot: async () => {
+      if (consent.sees === false) return { error: 'blind' };
+      shot = { view: { ...view } };
+      const found = clickables(doc, eyes, 60);
+      return {
+        file: { kind: 'image', name: 'screenshot.jpg', mime: 'image/jpeg', data: 'SCREENSHOT', tokens: 400 },
+        width: WINDOW.width * SHOT_SCALE,
+        height: WINDOW.height * SHOT_SCALE,
+        view: { ...view },
+        cursor: cursor ? inPicture(cursor.x, cursor.y) : null,
+        clickables: found.list.map((one) => ({ ...one, ...inPicture(one.x, one.y)! })),
+        more: found.more,
+      };
+    },
+    pointAt: async (place) => {
+      const found = aimAt(place);
+      return 'error' in found ? found : { ...pointed(found), changed: false };
+    },
+    click: async (place, double) => {
+      const found = aimAt(place);
+      if ('error' in found) return found;
+      if (!allowed(`${double ? 'double-click' : 'click'} ${found.what}`)) return 'denied';
+      const { done, now } = acting(() => press(aimed!, double));
+      return { aim: pointed(found), pressed: done, now };
+    },
+    typeText: async (place, text, append, enter) => {
+      let into = 'the field that has the text cursor';
+      if (place) {
+        const found = aimAt(place);
+        if ('error' in found) return found;
+        if (found.field === 'password') return { error: 'password' };
+        into = found.what;
+      }
+      if (!allowed(`type ${JSON.stringify(text)} into ${into}${enter ? ', and press Enter' : ''}`)) return 'denied';
+      const { done, now } = acting(() => {
+        const typed = typeInto(doc, place ? aimed!.target : null, text, append);
+        const key = enter && !('error' in typed) ? pressKey(doc, eyes, 'Enter') : null;
+        return { typed, key };
+      });
+      if ('error' in done.typed) return done.typed;
+      return { typed: done.typed, ...(done.key && !('error' in done.key) ? { entered: done.key } : {}), now };
+    },
+    pressKey: async (key) => {
+      if (!isKey(key)) return { error: 'unknown-key' };
+      if (!allowed(`press the ${key} key`)) return 'denied';
+      const { done, now } = acting(() => pressKey(doc, eyes, key));
+      return 'error' in done ? done : { pressed: done, now };
+    },
+    // A page that scrolls like a real one: the test's window moves over it.
+    scroll: async (direction, pages) => {
+      const before = view.scrollY;
+      const most = view.pageHeight - view.height;
+      const step = view.height * 0.85 * pages;
+      view.scrollY = direction === 'top' ? 0 : direction === 'bottom' ? most : Math.max(0, Math.min(most, before + (direction === 'down' ? step : direction === 'up' ? -step : 0)));
+      return { moved: Math.abs(view.scrollY - before), view: { ...view } };
+    },
+    goBack: async () => ({ moved: false, changed: false, reachable: true, url: address, title: 'Tents' }),
+
+    openTab: async (url) => {
+      consent.opens.push(url);
+      if (!consent.allow) return 'denied';
+      if (shot) shot.view = null;
+      if (consent.access) address = url;
+      return { url, title: consent.access ? 'A new tab' : '', reachable: consent.access };
+    },
+    results: async (limit) => searchResults(doc, limit),
   };
   return panel;
 }

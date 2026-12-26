@@ -4,9 +4,12 @@ import { applyFilter, DEFAULT_FILTER } from '@/lib/filter';
 import type { PageEdit } from '@/lib/page-edit';
 import type { RunResult } from '@/lib/page-script';
 import type { EditReport, Stopped } from '@/lib/page-tools';
+import type { PageNow } from '@/lib/pointer-tools';
+import type { Opened } from '@/lib/web-tools';
 import { chosen } from '@/lib/selector';
 import type {
   Activated,
+  AfterAction,
   Field,
   FieldPick,
   FilterOptions,
@@ -21,7 +24,9 @@ import type {
   Source,
   ToPage,
 } from '@/lib/types';
-import { activeTabId, attach, freezeScripts, holdOpen, pinnedToTab, runScript as runInTab, send } from './bridge';
+import { activeTabId, attach, captureTab, freezeScripts, holdOpen, openTab as openInBrowser, pinnedToTab, runScript as runInTab, send, tabLoading } from './bridge';
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export type Connection = 'connecting' | 'ready' | 'blocked';
 
@@ -100,6 +105,8 @@ export function useSession() {
     erased: 0,
     edits: 0,
     scriptsOff: false,
+    /** How many times the page is being looked at afresh right now. */
+    refreshing: 0,
   });
 
   const putLadder = useCallback((next: Ladder | null) => {
@@ -170,27 +177,32 @@ export function useSession() {
   const refresh = useCallback(
     async (viaToolbar = false) => {
       const attempt = ++live.current.attempt;
-      const id = await activeTabId();
-      if (attempt !== live.current.attempt || id === null) return;
-      const info = await attach(id);
-      if (attempt !== live.current.attempt) return;
+      live.current.refreshing++;
+      try {
+        const id = await activeTabId();
+        if (attempt !== live.current.attempt || id === null) return;
+        const info = await attach(id);
+        if (attempt !== live.current.attempt) return;
 
-      live.current.line?.disconnect();
-      live.current.line = info ? holdOpen(id) : null;
-      live.current.tabId = id;
-      live.current.ready = info !== null;
-      live.current.page = info;
-      setTabId(id);
-      setPage(info);
-      setPicking(null);
-      putErased(info?.erased ?? 0);
-      putEdits(info?.edits ?? 0);
-      putScriptsOff(info?.scriptsOff ?? false);
-      setProtectedPage(info === null && viaToolbar);
-      setConnection(info ? 'ready' : 'blocked');
-      // Signing in usually loads a new page: carry on recording there.
-      if (info && live.current.recording) void send(id, { type: 'startRecord' }).catch(() => {});
-      await scan(live.current.source);
+        live.current.line?.disconnect();
+        live.current.line = info ? holdOpen(id) : null;
+        live.current.tabId = id;
+        live.current.ready = info !== null;
+        live.current.page = info;
+        setTabId(id);
+        setPage(info);
+        setPicking(null);
+        putErased(info?.erased ?? 0);
+        putEdits(info?.edits ?? 0);
+        putScriptsOff(info?.scriptsOff ?? false);
+        setProtectedPage(info === null && viaToolbar);
+        setConnection(info ? 'ready' : 'blocked');
+        // Signing in usually loads a new page: carry on recording there.
+        if (info && live.current.recording) void send(id, { type: 'startRecord' }).catch(() => {});
+        await scan(live.current.source);
+      } finally {
+        live.current.refreshing--;
+      }
     },
     [scan, putErased, putEdits, putScriptsOff],
   );
@@ -428,6 +440,61 @@ export function useSession() {
     [scan, syncErased],
   );
 
+  /** Look at the page afresh, and wait until every such look that is under way has ended. */
+  const lookAgain = useCallback(async () => {
+    await refresh();
+    while (live.current.refreshing > 0) await sleep(50);
+  }, [refresh]);
+
+  /**
+   * After the assistant clicked, typed or pressed a key: wait until the page
+   * has come to rest, on whichever page that now is, and say where things
+   * stand. Undefined when there is no tab at all.
+   */
+  const settle = useCallback(async (): Promise<PageNow | undefined> => {
+    const tab = live.current.tabId;
+    if (tab === null) return undefined;
+    const before = live.current.page?.url ?? '';
+    // A page that is going to load another one has begun to by now.
+    await sleep(400);
+    for (let waited = 0; waited < 12_000 && (await tabLoading(live.current.tabId ?? tab)); waited += 250) await sleep(250);
+
+    const seen = (await tell({ type: 'after' })) as AfterAction | true | undefined;
+    if (seen && seen !== true && seen.watched && seen.url === before) {
+      // The same page: what was done may have changed anything on it.
+      await syncErased();
+      await scan(live.current.source);
+      return { moved: false, changed: seen.changed, reachable: true, url: seen.url, title: seen.title };
+    }
+    // Another page, or another address of this one: connect to it as to any page that is opened.
+    await lookAgain();
+    const now = live.current.page;
+    return { moved: true, changed: true, reachable: live.current.ready, url: now?.url ?? '', title: now?.title ?? '' };
+  }, [tell, scan, syncErased, lookAgain]);
+
+  /** A picture of the page as its tab shows it. Undefined when the page cannot be reached. */
+  const capture = useCallback(async (): Promise<string | 'not-front' | null | undefined> => {
+    const tab = live.current.tabId;
+    if (tab === null || !live.current.ready) return undefined;
+    return captureTab(tab);
+  }, []);
+
+  /** Open an address in a new tab and carry on there. Undefined when the browser did not open it. */
+  const openTab = useCallback(
+    async (url: string): Promise<Opened | undefined> => {
+      const id = await openInBrowser(url);
+      if (id === null) return undefined;
+      await sleep(300);
+      for (let waited = 0; waited < 15_000 && (await tabLoading(id)); waited += 250) await sleep(250);
+      await lookAgain();
+      // The panel follows the tab in front: that is the new one, unless the user has gone elsewhere meanwhile.
+      const onIt = live.current.tabId === id;
+      const now = onIt ? live.current.page : null;
+      return { url: now?.url ?? url, title: now?.title ?? '', reachable: onIt && live.current.ready };
+    },
+    [lookAgain],
+  );
+
   /** Ask the page something and wait for its answer; undefined when the page cannot be reached. */
   const ask = useCallback(<R,>(message: ToPage) => tell(message) as Promise<R | undefined>, [tell]);
 
@@ -502,6 +569,9 @@ export function useSession() {
     undoEdit,
     stopScripts,
     runScript,
+    settle,
+    capture,
+    openTab,
     refresh,
     rescan: () => scan(live.current.source),
     grab,

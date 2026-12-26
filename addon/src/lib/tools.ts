@@ -3,7 +3,10 @@ import { flatten } from './extract';
 import { compilePattern } from './filter';
 import { clip, type HtmlOf, type Outline, type Probe, type SelectionReport, type TextHits } from './inspect';
 import type { ToolSpec } from './llm';
+import type { Attachment } from './attachments';
 import { PAGE_TOOLS, type PageHands, runPageTool } from './page-tools';
+import { type MouseHands, POINTER_TOOLS, runPointerTool } from './pointer-tools';
+import { runWebTool, WEB_TOOLS, type WebHands } from './web-tools';
 import { FIELD_NAME, MAX_FIELDS, RESERVED_FIELD_NAMES } from './selector';
 import type { Field, FilterOptions, Take } from './types';
 
@@ -13,12 +16,17 @@ import type { Field, FilterOptions, Take } from './types';
  * Each tool either looks at the page (without changing it) or changes the
  * panel's setup the way the user could with the mouse: what is grabbed, its
  * fields, how it is tidied, what is erased from the view. There is on purpose
- * no tool that exports, downloads, publishes, signs in or opens another page:
- * those stay buttons that only the user presses.
+ * no tool that exports, downloads, publishes or signs in: those stay buttons
+ * that only the user presses.
+ *
+ * Three more sets of tools reach further, each with the user's say:
+ * changing the page itself (page-tools.ts), a mouse and keyboard on the page
+ * with a cursor the user sees (pointer-tools.ts), and searching the internet
+ * and opening tabs (web-tools.ts).
  */
 
 /** What the tools need from the panel. A page answer of null means the page cannot be reached. */
-export interface Panel extends PageHands {
+export interface Panel extends PageHands, MouseHands, WebHands {
   view(): PanelView;
   /** The current selection as the page sees it; null when nothing is selected or the page is out of reach. */
   inspect(budget: number): Promise<SelectionReport | null>;
@@ -48,6 +56,8 @@ export interface Outcome {
    * assistant looks back at what it took to get something right.
    */
   missed?: boolean;
+  /** Pictures that come with the result: a screenshot of the page. */
+  files?: Attachment[];
 }
 
 const TAKES: Take[] = ['text', 'link', 'image', 'attr', 'html'];
@@ -173,6 +183,10 @@ export const TOOLS: ToolSpec[] = [
   },
   // Changing the page itself, its HTML and its JavaScript: see page-tools.ts.
   ...PAGE_TOOLS,
+  // Eyes, mouse and keyboard on the page: see pointer-tools.ts.
+  ...POINTER_TOOLS,
+  // Searching the internet and opening tabs: see web-tools.ts.
+  ...WEB_TOOLS,
 ];
 
 // ── Describing the panel ───────────────────────────────────────────────────
@@ -564,7 +578,7 @@ export async function runTool(panel: Panel, name: string, args: Args, budget = 4
     }
 
     default: {
-      const done = await runPageTool(panel, name, args, budget);
+      const done = (await runPageTool(panel, name, args, budget)) ?? (await runPointerTool(panel, name, args, budget)) ?? (await runWebTool(panel, name, args, budget));
       if (done) return done;
       return fail(`There is no tool called "${name}". The tools are: ${TOOLS.map((tool) => tool.name).join(', ')}.`, `Unknown tool ${name}`);
     }
