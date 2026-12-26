@@ -1,6 +1,7 @@
 import { browser } from '#imports';
 import { PAGE_CSS } from '@/lib/page-css';
 import type { DownloadCommand } from '@/lib/downloads';
+import { freezePage, type Frozen, runInPage, type RunResult } from '@/lib/page-script';
 import type { PageInfo, ToPage } from '@/lib/types';
 
 /**
@@ -54,6 +55,34 @@ export async function attach(tabId: number): Promise<PageInfo | null> {
     await sleep(40);
   }
   return null;
+}
+
+/** How long code that waits for something (a timer, an answer from the network) is waited for. */
+const SCRIPT_PATIENCE = 8000;
+
+/**
+ * Run a function inside the page's own world, where the page's JavaScript
+ * lives. Undefined when the browser does not let it in.
+ */
+async function inPage<A extends unknown[], R>(tabId: number, func: (...args: A) => R, args: A): Promise<Awaited<R> | undefined> {
+  try {
+    const [done] = await browser.scripting.executeScript({ target: { tabId }, world: 'MAIN', func: func as never, args: args as never });
+    return (done?.result ?? undefined) as Awaited<R> | undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Run JavaScript in the page, as the page itself. Null when the page cannot be reached. */
+export async function runScript(tabId: number, code: string, limit: number): Promise<RunResult | null> {
+  // The page answers when the code is done; should it never do, this does.
+  const gaveUp = sleep(SCRIPT_PATIENCE + 4000).then((): RunResult => ({ ok: true, value: '', logs: [], pending: true }));
+  return (await Promise.race([inPage(tabId, runInPage, [code, limit, SCRIPT_PATIENCE]), gaveUp])) ?? null;
+}
+
+/** Stop what the page's JavaScript has going. Null when the page cannot be reached. */
+export async function freezeScripts(tabId: number): Promise<Frozen | null> {
+  return (await inPage(tabId, freezePage, [])) ?? null;
 }
 
 /** Keeps a line open to the page so it can tidy up when the panel goes away. */

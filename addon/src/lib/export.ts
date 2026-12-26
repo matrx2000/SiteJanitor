@@ -21,19 +21,38 @@ export function columnsOf(rows: Row[]): Column[] {
   return [...(used.length ? used : ['text']), ...named];
 }
 
-export function toJson(rows: Row[], meta: ExportMeta): string {
+/**
+ * Rows as plain values under named columns: what an export is written from.
+ * The assistant's edited copy of the rows is kept this way too.
+ */
+export interface Table {
+  columns: Column[];
+  rows: Record<string, string>[];
+}
+
+/** The rows as they are exported: every row with the same columns. */
+export function tableOf(rows: Row[]): Table {
   const columns = columnsOf(rows);
+  return {
+    columns,
+    rows: rows.map((r) => {
+      const flat = flatten(r);
+      return Object.fromEntries(columns.map((c) => [c, flat[c] ?? '']));
+    }),
+  };
+}
+
+/** `edits`: what the assistant was told to do to the rows, when this is its edited copy. */
+export function tableToJson(table: Table, meta: ExportMeta & { edits?: string[] }): string {
   return JSON.stringify(
     {
       page: meta.url,
       title: meta.title,
       extractedAt: meta.extractedAt.toISOString(),
       selector: meta.selector,
-      count: rows.length,
-      rows: rows.map((r) => {
-        const flat = flatten(r);
-        return Object.fromEntries(columns.map((c) => [c, flat[c] ?? '']));
-      }),
+      count: table.rows.length,
+      ...(meta.edits?.length ? { edits: meta.edits } : {}),
+      rows: table.rows.map((row) => Object.fromEntries(table.columns.map((c) => [c, row[c] ?? '']))),
     },
     null,
     2,
@@ -42,17 +61,19 @@ export function toJson(rows: Row[], meta: ExportMeta): string {
 
 const csvCell = (value: string) => (/[",\r\n]|^\s|\s$/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
 
-export function toCsv(rows: Row[]): string {
-  const columns = columnsOf(rows);
-  const lines = [
-    columns.join(','),
-    ...rows.map((r) => {
-      const flat = flatten(r);
-      return columns.map((c) => csvCell(flat[c] ?? '')).join(',');
-    }),
-  ];
+export function tableToCsv(table: Table): string {
+  const lines = [table.columns.join(','), ...table.rows.map((row) => table.columns.map((c) => csvCell(row[c] ?? '')).join(','))];
   return lines.join('\r\n') + '\r\n';
 }
+
+/** One column, one row per line: a line break inside a value becomes a space. */
+export function tableToList(table: Table, column: Column): string {
+  return table.rows.map((row) => (row[column] ?? '').replace(/\s*[\r\n]+\s*/g, ' ')).join('\n') + '\n';
+}
+
+export const toJson = (rows: Row[], meta: ExportMeta): string => tableToJson(tableOf(rows), meta);
+
+export const toCsv = (rows: Row[]): string => tableToCsv(tableOf(rows));
 
 /** One value per line: the link if there is one, else the image, else the text. */
 export function toList(rows: Row[]): string {

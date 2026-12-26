@@ -11,7 +11,8 @@ export type Turn =
   /** `state`: the panel as it was when the message was sent. `files`: pictures and recordings that came with it. */
   | { role: 'user'; text: string; state?: string; files?: Attachment[] }
   | { role: 'assistant'; text: string; calls: ToolCall[] }
-  | { role: 'tool'; id: string; name: string; text: string; failed?: boolean };
+  /** `missed`: the tool ran but did not get there (a selector that matches nothing, a change that leaves a problem). */
+  | { role: 'tool'; id: string; name: string; text: string; failed?: boolean; missed?: boolean };
 
 export function checkpointText(turn: Extract<Turn, { role: 'checkpoint' }>): string {
   return [

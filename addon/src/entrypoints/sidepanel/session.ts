@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { browser } from '#imports';
 import { applyFilter, DEFAULT_FILTER } from '@/lib/filter';
+import type { PageEdit } from '@/lib/page-edit';
+import type { RunResult } from '@/lib/page-script';
+import type { EditReport, Stopped } from '@/lib/page-tools';
 import { chosen } from '@/lib/selector';
 import type {
   Activated,
@@ -18,7 +21,7 @@ import type {
   Source,
   ToPage,
 } from '@/lib/types';
-import { activeTabId, attach, holdOpen, pinnedToTab, send } from './bridge';
+import { activeTabId, attach, freezeScripts, holdOpen, pinnedToTab, runScript as runInTab, send } from './bridge';
 
 export type Connection = 'connecting' | 'ready' | 'blocked';
 
@@ -72,6 +75,9 @@ export function useSession() {
   /** The "next page" link chosen for publishing, if any. */
   const [nextLink, setNextLink] = useState<{ selector: string; text: string } | null>(null);
   const [erased, setErased] = useState(0);
+  /** Edits to the page's HTML that can still be taken back, and whether its JavaScript has been stopped. */
+  const [edits, setEdits] = useState(0);
+  const [scriptsOff, setScriptsOff] = useState(false);
 
   // Mirrors of state for use inside event listeners, and for the assistant,
   // which acts and looks again without waiting for the panel to be redrawn.
@@ -92,6 +98,8 @@ export function useSession() {
     filter: DEFAULT_FILTER,
     removed: new Set() as ReadonlySet<number>,
     erased: 0,
+    edits: 0,
+    scriptsOff: false,
   });
 
   const putLadder = useCallback((next: Ladder | null) => {
@@ -109,6 +117,14 @@ export function useSession() {
   const putErased = useCallback((count: number) => {
     live.current.erased = count;
     setErased(count);
+  }, []);
+  const putEdits = useCallback((count: number) => {
+    live.current.edits = count;
+    setEdits(count);
+  }, []);
+  const putScriptsOff = useCallback((off: boolean) => {
+    live.current.scriptsOff = off;
+    setScriptsOff(off);
   }, []);
 
   const scan = useCallback(async (next: Source | null) => {
@@ -168,13 +184,15 @@ export function useSession() {
       setPage(info);
       setPicking(null);
       putErased(info?.erased ?? 0);
+      putEdits(info?.edits ?? 0);
+      putScriptsOff(info?.scriptsOff ?? false);
       setProtectedPage(info === null && viaToolbar);
       setConnection(info ? 'ready' : 'blocked');
       // Signing in usually loads a new page: carry on recording there.
       if (info && live.current.recording) void send(id, { type: 'startRecord' }).catch(() => {});
       await scan(live.current.source);
     },
-    [scan, putErased],
+    [scan, putErased, putEdits, putScriptsOff],
   );
 
   useEffect(() => {
@@ -217,6 +235,8 @@ export function useSession() {
         setPicking(null);
       } else if (message.type === 'erased') {
         putErased(message.count);
+      } else if (message.type === 'edited') {
+        putEdits(message.edits);
       }
     };
 
@@ -228,7 +248,7 @@ export function useSession() {
       browser.tabs.onUpdated.removeListener(onUpdated);
       browser.runtime.onMessage.removeListener(onMessage);
     };
-  }, [refresh, scan, putLadder, putErased]);
+  }, [refresh, scan, putLadder, putErased, putEdits]);
 
   const filtered = useMemo(() => applyFilter(rows, filter), [rows, filter]);
   const visible = useMemo(() => filtered.rows.filter((row) => !removed.has(row.id)), [filtered, removed]);
@@ -331,8 +351,11 @@ export function useSession() {
   /** The page's own count of what is erased: its message about a change can arrive after the answer. */
   const syncErased = useCallback(async () => {
     const info = (await tell({ type: 'ping' })) as PageInfo | undefined;
-    if (info) putErased(info.erased);
-  }, [tell, putErased]);
+    if (!info) return;
+    putErased(info.erased);
+    putEdits(info.edits ?? 0);
+    putScriptsOff(info.scriptsOff ?? false);
+  }, [tell, putErased, putEdits, putScriptsOff]);
 
   const undo = useCallback(
     async (all = false) => {
@@ -352,6 +375,57 @@ export function useSession() {
       return done;
     },
     [tell, scan, syncErased],
+  );
+
+  /** Change the page's HTML (can be taken back with undoEdit). Undefined when the page cannot be reached. */
+  const editPage = useCallback(
+    async (edit: PageEdit) => {
+      const done = (await tell({ type: 'editPage', edit })) as EditReport | undefined;
+      await syncErased();
+      await scan(live.current.source);
+      return done;
+    },
+    [tell, scan, syncErased],
+  );
+
+  /** Take back the last edit to the page's HTML, or all of them. */
+  const undoEdit = useCallback(
+    async (all = false) => {
+      await tell({ type: 'undoEdit', all });
+      await syncErased();
+      await scan(live.current.source);
+    },
+    [tell, scan, syncErased],
+  );
+
+  /**
+   * Stop the page's own JavaScript: what is running (from inside the page's
+   * world), then the code in its HTML and the events that would reach it.
+   * Only reloading the page brings it back.
+   */
+  const stopScripts = useCallback(async (): Promise<Stopped | undefined> => {
+    const tab = live.current.tabId;
+    if (tab === null || !live.current.ready) return undefined;
+    const frozen = await freezeScripts(tab);
+    const stripped = (await tell({ type: 'stopScripts' })) as { handlers: number; codeLinks: number } | undefined;
+    if (!frozen || !stripped) return undefined;
+    await syncErased();
+    await scan(live.current.source);
+    return { already: frozen.already, ...stripped };
+  }, [tell, scan, syncErased]);
+
+  /** Run JavaScript inside the page, as the page itself. Undefined when the page cannot be reached. */
+  const runScript = useCallback(
+    async (code: string, limit: number): Promise<RunResult | undefined> => {
+      const tab = live.current.tabId;
+      if (tab === null || !live.current.ready) return undefined;
+      const done = await runInTab(tab, code, limit);
+      // The code may have changed anything on the page.
+      await syncErased();
+      await scan(live.current.source);
+      return done ?? undefined;
+    },
+    [scan, syncErased],
   );
 
   /** Ask the page something and wait for its answer; undefined when the page cannot be reached. */
@@ -420,6 +494,14 @@ export function useSession() {
     nextLink,
     setNextLink,
     erased,
+    edits,
+    /** The same, as it is this instant. */
+    editsNow: () => live.current.edits,
+    scriptsOff,
+    editPage,
+    undoEdit,
+    stopScripts,
+    runScript,
     refresh,
     rescan: () => scan(live.current.source),
     grab,

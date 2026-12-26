@@ -762,6 +762,15 @@ https://shop.example/p/2`}</Code>
           </p>
           <p>Only your view of the page changes. Reloading it brings everything back.</p>
 
+          <h3>Stop the page&apos;s JavaScript</h3>
+          <p>
+            <Ui>Stop JavaScript on this page</Ui> is for pages that will not leave you alone: pop-ups that come back,
+            right-click or copying that is blocked, a page that refreshes or moves by itself. The page&apos;s timers are
+            cancelled, clicks and keys no longer reach its code, and the code written into its HTML is taken out. Links,
+            typing, scrolling and copying go on working; buttons and menus that are made with JavaScript do not. It
+            cannot be undone: reload the page to bring the JavaScript back.
+          </p>
+
           <h3>Save a clean copy</h3>
           <p>Choose what to leave out of the saved HTML:</p>
           <table>
@@ -906,15 +915,25 @@ https://shop.example/p/2`}</Code>
                 <th>It can</th>
                 <td>
                   Look at the page and at your selection, try selectors out, select items, add and change fields, set{' '}
-                  <Ui>Keep</Ui> and <Ui>Drop</Ui>, read the rows, erase parts of the page and bring them back.
+                  <Ui>Keep</Ui> and <Ui>Drop</Ui>, read the rows, erase parts of the page and bring them back. It can
+                  also change the page itself for this visit: edit its HTML (each edit can be taken back), look at its
+                  scripts, stop its JavaScript, and run code of its own inside the page.
                 </td>
               </tr>
               <tr>
                 <th>It cannot</th>
                 <td>
-                  Copy or save an export, download files, save a recipe, publish, use a sign-in, open another page, or
-                  click on the page. It tells you which button to press. Everything it does can be seen and undone in
-                  the panel.
+                  Copy or save an export, download files, save a recipe, publish, use a sign-in or open another page. It
+                  tells you which button to press. Everything it does can be seen in the panel.
+                </td>
+              </tr>
+              <tr>
+                <th>Code on the page</th>
+                <td>
+                  Before the assistant runs code inside the page, you are shown the code and choose <Ui>Run it</Ui> or{' '}
+                  <Ui>Don&apos;t run</Ui>. It runs as the page itself, with everything you are signed in to there, so
+                  read it first. Some sites forbid added code: there it is not run, and the assistant says so.
+                  Reloading the page undoes what code changed.
                 </td>
               </tr>
             </tbody>
@@ -949,12 +968,67 @@ https://shop.example/p/2`}</Code>
             again and tells you, so the conversation keeps working.
           </p>
 
+          <h3 id="assistant-thinking">Thinking</h3>
+          <p>
+            Many models reason before they answer. What the model thinks appears in the conversation as a part of its
+            own, in front of the reply or the step it led to: headed <em>Thinking…</em> while it is written, then{' '}
+            <em>Thought for 8 s</em>. <Ui>Hide</Ui> and <Ui>Show</Ui> on its heading close and open it; the
+            conversation around it stays. New thinking comes open or closed as you last left one. It is for you to
+            read and is not sent back to the model.
+          </p>
+          <p>
+            <Ui>Thinking: …</Ui> next to the model&apos;s name sets how much the model thinks: <em>off</em> is the
+            fastest, more thinking takes longer and often makes fewer mistakes, <em>default</em> leaves it to the
+            model. Ollama says which amounts each model takes, and exactly those are offered. Other model programs do
+            not say: the usual amounts are offered, and such a program may ignore the choice. It holds from your next
+            message on, and the conversation stays.
+          </p>
+
           <h3>Long conversations</h3>
           <p>
             A model can only read so much at once. The small meter under the message box shows how full that is. Before
             it is full, the earlier part of the conversation is summarised by the model, and the conversation carries
             on from that summary and the newest messages. A line in the conversation says so; click it to read the
             summary. <Ui>Summarise</Ui> does it on demand. Pictures and recordings are not carried over into a summary.
+          </p>
+
+          <h3 id="assistant-memory">Memory</h3>
+          <p>
+            A conversation ends when the panel closes. What the assistant should know next time is kept as notes, one
+            sentence each. They are stored in this browser and given to whichever model you connect: change the model,
+            and the next one knows the same.
+          </p>
+          <table>
+            <tbody>
+              <tr>
+                <th>You say so</th>
+                <td>
+                  &quot;Remember that I want prices as plain numbers.&quot; A card in the conversation shows what was
+                  kept; <Ui>Forget it</Ui> takes it back. &quot;Forget what I said about prices&quot; removes a note.
+                </td>
+              </tr>
+              <tr>
+                <th>It took several tries</th>
+                <td>
+                  When steps fail and the work then goes right, the assistant looks at what went wrong and asks:{' '}
+                  <em>Should I remember this for next time?</em>, with the lesson in one sentence. <Ui>Remember</Ui>{' '}
+                  keeps it, <Ui>No</Ui> drops it. Nothing is kept without your click.
+                </td>
+              </tr>
+              <tr>
+                <th>You type it</th>
+                <td>
+                  <Ui>Memory</Ui> under the message box lists every note, removes one with its ✕, and takes a new
+                  one. The question after failed tries can be switched off there.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <p>
+            A note holds on every page, or on one site only: how a site is built (its selectors) is kept for that
+            site and shown to the assistant only there. A note is an instruction the model follows from then on, so
+            read a lesson before you keep it, and remove a note when the site has changed. Up to 40 notes of 300
+            characters.
           </p>
 
           <h3>Good to know</h3>
@@ -967,7 +1041,10 @@ https://shop.example/p/2`}</Code>
               <Ui>Keep</Ui> and <Ui>Drop</Ui> compare text, not numbers. For &quot;cheaper than 30&quot; the assistant
               writes a pattern; look at which rows went.
             </li>
-            <li>The conversation is kept only while the panel is open.</li>
+            <li>
+              The conversation is kept only while the panel is open. What should outlast it goes into the{' '}
+              <a href="#assistant-memory">memory</a>.
+            </li>
             <li>
               Text on a web page can be written to mislead a model. The assistant treats it as data, and has no way to
               send anything anywhere, but it can still be talked into a wrong selection.

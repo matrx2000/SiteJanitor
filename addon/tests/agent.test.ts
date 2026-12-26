@@ -453,4 +453,35 @@ describe('a turn with the assistant', () => {
     await busy.turn('keep going');
     expect(busy.events.at(-1)).toEqual({ type: 'limit', steps: 14 });
   });
+
+  it('passes on what the model thinks as it comes, and does not send it back', async () => {
+    const panel = testPanel();
+    const requests: ChatRequest[] = [];
+    const replies: Reply[] = [
+      { ...use('select_items', { selector: 'li.product' }), thinking: 'The products are list items.' },
+      { ...say('Selected 4 products.'), thinking: 'That worked.' },
+    ];
+    const events: AgentEvent[] = [];
+    const deps: AgentDeps = {
+      tools: TOOLS,
+      chat: async (request, on) => {
+        requests.push(request);
+        const reply = replies.shift()!;
+        on.thinking?.(reply.thinking!.slice(0, 8));
+        on.thinking?.(reply.thinking!);
+        return reply;
+      },
+      run: (name, args, budget) => runTool(panel, name, args, budget),
+      state: (budget) => panelState(panel, budget),
+    };
+    await runTurn(newMemory(), 'get the products', deps, { window: 32768, autoCompact: true, onEvent: (event) => events.push(event) });
+
+    const thought = events.flatMap((event) => (event.type === 'thinking' ? [event.text] : []));
+    expect(thought).toEqual(['The prod', 'The products are list items.', 'That wor', 'That worked.']);
+    // Each thinking comes before what it led to.
+    const order = events.map((event) => event.type).filter((type) => ['thinking', 'call', 'said'].includes(type));
+    expect(order).toEqual(['thinking', 'thinking', 'said', 'call', 'thinking', 'thinking', 'said']);
+    // Thinking is for the user to read. It takes no room in the conversation that is sent.
+    expect(JSON.stringify(requests[1]!.messages)).not.toContain('list items');
+  });
 });

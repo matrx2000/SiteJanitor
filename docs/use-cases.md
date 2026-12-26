@@ -36,6 +36,13 @@ The examples use made-up sites (`shop.example`, `council.example`) and a server 
 22. [Twenty APIs from one recipe](#22-twenty-apis-from-one-recipe)
 23. [One server for a team](#23-one-server-for-a-team)
 
+**With the assistant**
+
+24. [Say what you want instead of clicking](#24-say-what-you-want-instead-of-clicking)
+25. [Find out why a grab looks wrong](#25-find-out-why-a-grab-looks-wrong)
+26. [Show it a screenshot, or say it out loud](#26-show-it-a-screenshot-or-say-it-out-loud)
+27. [Tell it once, and have it know next time](#27-tell-it-once-and-have-it-know-next-time)
+
 [Which feature for which need](#which-feature-for-which-need) is a lookup table at the end.
 
 ---
@@ -58,6 +65,15 @@ No server needed. Everything stays in your browser until you copy or save it.
 ```
 wget -i council.example-20261226-101500.txt
 ```
+
+**Or let the add-on download them.** Instead of step 4:
+
+4. Under the rows, in **Download the files**, click **Set up**.
+5. In *Save into*, type a folder, for example `Reports/Council 2026`. It is made inside your browser's Downloads folder.
+6. Choose **A few at a time** (or **One by one** for big files such as videos, or **All at once** for a handful of small ones).
+7. Click **Download 40 files**.
+
+**You get** the forty files in `Downloads/Reports/Council 2026/`. The card shows each file as it arrives and names the ones that failed; **Try … again** fetches those. You can close the panel meanwhile. The limits are in the [manual](manual.md#29-download-the-files): the folder is always inside Downloads, and only plain file addresses work, not streaming video.
 
 **Variations.** `Keep: report*2026` keeps only links whose text or address contains "report" and later "2026". Tick *Regex* and write `\.(pdf|docx?)$` for several file types. To have a server fetch new files by itself, see [use case 14](#14-an-archive-of-every-new-document).
 
@@ -512,6 +528,73 @@ Each `PUT` creates the API and crawls it at once.
 
 ---
 
+## With the assistant
+
+No server needed, and no internet: the assistant runs on a language model in a program on your own computer (Ollama, LM Studio, llama.cpp). Connect it once on the *Assistant* tab; the [manual](manual.md#214-the-assistant) has the steps. The examples assume a model that can use tools.
+
+### 24. Say what you want instead of clicking
+
+**Situation.** `shop.example/camping` lists products as cards. You want a spreadsheet with name, price and rating, and you would rather not work out fields by hand.
+
+1. Open the page, click the SiteJanitor button, and open the **Assistant** tab.
+2. Type: `All the products with their name, price and rating.` Press `Enter`.
+3. Watch the lines appear: *Looked over the page*, *Selected 12 items with …*, *Set 3 fields: name, price, rating*. The strip at the top now says *Sees 12 rows, 3 fields*.
+4. Refine in words: `The rating has a star in front of it. I only want the number.` The assistant gives the field an *Only part* pattern.
+5. Open **Extract data**. The rows, fields and filters are there as if you had set them up yourself. Check them, then **CSV** → **Save**.
+
+**You get** the same CSV as in [use case 2](#2-a-product-listing-as-a-spreadsheet), without picking fields.
+
+- Everything the assistant set up can be changed by hand afterwards, and saved with *Save as recipe* or published.
+- For a second page of the same kind, you do not need the assistant again: the setup is applied to the next page you open, as always.
+- If it selects the wrong list, say which one by something that is written on the page: `I mean the list that has "Trail Tent" in it.`
+
+### 25. Find out why a grab looks wrong
+
+**Situation.** You picked the products yourself and added a `price` field, but some rows have no price and the count looks too high.
+
+1. With the selection in place, open the **Assistant** tab. The strip at the top already says something like *Sees 31 rows, 1 field · 2 things to look at*. Click it: SiteJanitor lists what it found, for example that items sit inside other selected items (so the same content shows up in several rows), and *The field "price" is empty in 19 of 31 rows*.
+2. Ask: `Is anything wrong with my selection?` or simply `Fix it.`
+3. The assistant reads the HTML of an item, tries selectors, and changes the selection or the field. Each change appears as a line; open a line to see the selector it used.
+4. Look at the rows. If a change made things worse, say so (`No, I want the cards, not the links inside them`), or correct it under *Extract data*.
+
+**You get** a selection without doubled rows and a field that finds its value, with an explanation of what was wrong.
+
+- The findings come from SiteJanitor, not from the model, so they are dependable even when the model is small. The repair is the model's work: check it.
+- Useful follow-ups: `Add a field for every detail of an item.` `Which rows have no price, and why?`
+
+### 26. Show it a screenshot, or say it out loud
+
+**Situation.** It is easier to show what you mean than to describe it: you want "the part I circled", or you would rather speak than type.
+
+1. Take a screenshot of the page and circle what you want in any picture program. Copy it.
+2. On the **Assistant** tab, click into the message box and paste. The picture appears above the box. Type `Get me the things I circled, as rows.` and press `Enter`.
+3. Or record a voice memo ("select all the products and add a field for the price"), and drop the file onto the conversation. Send it without typing anything.
+
+**You get** the same setup as from a typed request.
+
+- The model has to be able to see for pictures (a "vision" model), and to hear for recordings; few models take sound. With Ollama or llama.cpp, SiteJanitor knows what the connected model takes and turns the file away at once if it cannot use it. With other programs the file is sent, and taken out of the conversation again if it is rejected. Either way the conversation keeps working.
+- A picture shows the assistant what you mean. It still has to find the thing in the page itself, so say something that is written there if it picks the wrong part.
+- Up to 4 files on a message; recordings up to 10 minutes. Pictures and recordings use up room in the model's context window, and are not carried over when a long conversation is summarised.
+
+### 27. Tell it once, and have it know next time
+
+**Situation.** Every time you start a chat you say the same things again: that you want prices as plain numbers, that on `shop.example` the products are the cards and not the links inside them. And last week the assistant needed four tries on that shop before it found the right list.
+
+1. On the **Assistant** tab, type: `Remember that I want prices as plain numbers, without the currency.` A card appears in the conversation: *Remembered, on every page*, with the note as the assistant wrote it down.
+2. For something that is only true of one site, say so: `Remember for this site: the products are the li.product cards.` That note is kept *only on shop.example* and is shown to the assistant only there.
+3. Close the panel, come back another day, connect another model if you like, and ask for the products. The prices come out as numbers without being asked: the notes are part of every model's instructions.
+4. When the assistant gets something right only after several failed tries, it looks at what went wrong and asks: *That took a few tries. Should I remember this for next time?*, with the lesson in one sentence. Open *What went wrong* to read its analysis. Press **Remember** to keep the lesson, **No** to drop it. Nothing is kept without your click.
+5. To see everything it remembers, click **Memory** under the message box. Remove a note with its ✕, or add one by typing it.
+
+**You get** an assistant that does not start from nothing in each chat, and does not make the same wrong guesses on a site twice.
+
+- `Forget what I said about prices` removes a note in the chat. *Forget it* on a card takes back a note that was just saved.
+- A note is one sentence, 300 characters at most, and the memory holds 40 of them. Keep notes about what stays true: how a site is built, how you want results. A selector for one page's layout stops being right when the site changes; the assistant is told to go by the page then, and to say that the note is out of date.
+- A lesson is written by the model, and a small model may draw the wrong one. Read it before you press **Remember**.
+- If the extra question after failed tries is not wanted, switch it off under **Memory**.
+
+---
+
 ## Which feature for which need
 
 | You want | Use |
@@ -525,7 +608,8 @@ Each `PUT` creates the API and crawls it at once.
 | A page without clutter | *Clean page* |
 | Data that stays fresh | *Publish as an API* with a schedule |
 | All pages of a listing | *More pages*: *"Next" link* or *Scrolling* |
-| The files, not only their links | *Also download the files these rows link to* |
+| The files, not only their links, now | *Download the files* in the add-on |
+| The files, fetched again on a schedule | *Also download the files these rows link to* |
 | One recipe for many searches or categories | *Parts of the address a caller may change* |
 | A page that needs an account | A recorded sign-in, then *Sign in first* |
 | Fewer requests to a site that rarely changes | *Slow down while nothing changes*, *Ask the site first* |
@@ -536,3 +620,7 @@ Each `PUT` creates the API and crawls it at once.
 | Reworked or combined data | A Node-RED flow that saves a derived dataset |
 | To hear about failures | `stale` in the data, MQTT topic `…/error`, `GET /api/apis` |
 | Many APIs at once | The management API |
+| To say what you want in words | The *Assistant* tab, with a model on your own computer |
+| To know why a grab looks wrong | The assistant: *Is anything wrong with my selection?* |
+| To show or speak what you mean | A picture or a recording attached to a message for the assistant |
+| Not to explain the same thing in every chat | The assistant's memory: *Remember that …* |

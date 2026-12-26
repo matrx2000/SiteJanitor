@@ -2,8 +2,13 @@ import type { PanelView } from '../src/lib/diagnose';
 import { elementToRow } from '../src/lib/extract';
 import { applyFilter, DEFAULT_FILTER } from '../src/lib/filter';
 import { findText, htmlOf, outline, probe, selectionReport } from '../src/lib/inspect';
+import { applyEdit, listScripts, scriptCode, stripHandlers } from '../src/lib/page-edit';
+import { runInPage } from '../src/lib/page-script';
 import type { Panel } from '../src/lib/tools';
 import type { Field, FilterOptions, Row, Source } from '../src/lib/types';
+
+/** What the user answers when the assistant asks to run code on the page. Tests set it. */
+export const consent = { allow: true, asked: [] as { code: string; why: string }[] };
 
 /**
  * A stand-in for the side panel and the page script, for tests: the same
@@ -18,6 +23,8 @@ export function testPanel(doc: Document = document) {
   let badSelector = false;
   let badField = false;
   const erased: { el: Element; parent: Node; next: Node | null }[][] = [];
+  const edits: (() => void)[] = [];
+  let scriptsOff = false;
 
   const scan = () => {
     rows = [];
@@ -92,6 +99,34 @@ export function testPanel(doc: Document = document) {
       scan();
     },
     show: () => {},
+    scripts: async (limit) => listScripts(doc, limit, scriptsOff),
+    scriptCode: async (number, from, budget) => scriptCode(doc, number, from, budget),
+    editPage: async (edit) => {
+      const done = applyEdit(doc, edit);
+      if ('error' in done) return done;
+      edits.push(done.undo);
+      scan();
+      return { changed: done.changed, stripped: done.stripped, what: done.what };
+    },
+    edits: () => edits.length,
+    undoEdit: async (all) => {
+      do edits.pop()?.();
+      while (all && edits.length);
+      scan();
+    },
+    // What is running cannot be stopped in a test (it would stop the test's own timers): only the HTML part.
+    stopScripts: async () => {
+      const already = scriptsOff;
+      scriptsOff = true;
+      return { already, ...stripHandlers(doc) };
+    },
+    runScript: async (code, why, limit) => {
+      consent.asked.push({ code, why });
+      if (!consent.allow) return 'denied';
+      const done = await runInPage(code, limit, 500);
+      scan();
+      return done;
+    },
   };
   return panel;
 }

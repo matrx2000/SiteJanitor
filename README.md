@@ -6,13 +6,13 @@ SiteJanitor has two parts:
 
 | Part | What it does | Folder |
 |---|---|---|
-| **Browser add-on** (Firefox, Chrome, Edge) | Point at things on a page, filter them, export them, or publish the recipe to the server. | [addon/](addon/) |
+| **Browser add-on** (Firefox, Chrome, Edge) | Point at things on a page, filter them, export them, or publish the recipe to the server. Or say what you want to the built-in assistant, which runs on a language model on your own computer. | [addon/](addon/) |
 | **Server** (Python, Django, PostgreSQL, Docker) | Re-reads the page on a schedule with a headless browser and serves the rows as JSON, CSV or RSS. Can sign in first, and can download the linked files. | [server/](server/) |
 | **Node-RED** (optional, comes with the server) | Your own flows on the collected data: rework rows with JavaScript, combine APIs, get notified, chain crawls. | [server/nodered/](server/nodered/README.md) |
 
-The add-on works on its own. The server is only needed for "Publish as an API".
+The add-on works on its own. The server is only needed for "Publish as an API". The assistant needs neither the server nor the internet, only a model program such as Ollama on your computer.
 
-This page is the quick start. The [manual](docs/manual.md) explains every control and setting, and the [use cases](docs/use-cases.md) walk through 23 worked examples.
+This page is the quick start. The [manual](docs/manual.md) explains every control and setting, and the [use cases](docs/use-cases.md) walk through 26 worked examples.
 
 ```
 SiteJanitor/
@@ -57,10 +57,46 @@ This creates `addon/builds/firefox` and `addon/builds/chrome`.
 
 The SiteJanitor button appears in the toolbar and the sidebar opens.
 
-A temporary add-on is removed when Firefox restarts. To keep it installed, either:
+A temporary add-on is removed when Firefox restarts. The next section shows how to keep it.
 
-- have Mozilla sign it (free, and it can stay unlisted): run `npm run zip` in `addon/`, then upload `builds/sitejanitor-…-firefox.zip` at [addons.mozilla.org/developers](https://addons.mozilla.org/developers/) and install the signed file you get back, or
-- use Firefox Developer Edition, set `xpinstall.signatures.required` to `false` in `about:config`, and install the zip from `about:addons`.
+### Firefox: keep it installed
+
+The normal Firefox keeps an add-on only when Mozilla has signed it. Signing your own build is free and takes a few minutes. It does not publish anything: an *unlisted* add-on appears in no catalogue, and you install the signed file yourself.
+
+**Once: get your signing keys**
+
+1. Sign in at [addons.mozilla.org/developers](https://addons.mozilla.org/developers/) with a Mozilla account, and accept the distribution agreement when the site asks.
+2. Open [Manage API Keys](https://addons.mozilla.org/developers/addon/api/key/) and generate the credentials. You get two values: the **JWT issuer** (it looks like `user:12345:67`) and the **JWT secret**.
+
+Keep the secret out of the repository. Anyone who has it can sign add-ons in your name.
+
+**For every version you want in your browser**
+
+1. Raise `version` in `addon/package.json`, for example from `0.1.0` to `0.1.1`. Mozilla signs each version number only once.
+2. Build it and have it signed. In PowerShell:
+
+   ```
+   cd addon
+   $env:WEB_EXT_API_KEY = "your JWT issuer"
+   $env:WEB_EXT_API_SECRET = "your JWT secret"
+   npm run build
+   npx web-ext sign --channel=unlisted --source-dir builds/firefox --artifacts-dir builds/signed
+   ```
+
+   In other shells set the two variables in that shell's way (`export WEB_EXT_API_KEY=…`), or pass them as `--api-key` and `--api-secret`. The command uploads the build, waits until Mozilla has signed it, and saves the signed `.xpi` file in `addon/builds/signed`.
+3. In Firefox, open `about:addons`, click the gear, choose **Install Add-on From File…**, pick the `.xpi` file and click **Add**. Then restart Firefox once if the temporary add-on was still loaded.
+
+The add-on now stays installed. Good to know:
+
+- **Your settings stay.** Recipes, sign-ins and the assistant's memory belong to the add-on's ID, which is the same in every build, so they carry over from one version to the next. What you set up in the temporary add-on is normally kept as well, as long as you do not press **Remove** in `about:debugging`: removing an add-on deletes its data.
+- **Updates are by hand.** A signed copy does not update itself. After a code change, repeat the three steps; the new file replaces the old one.
+- **The ID belongs to whoever signs it first.** It is `sitejanitor@sitejanitor.local`, set in `addon/wxt.config.ts`. If Mozilla answers that this ID belongs to another account, put in one of your own (for example `sitejanitor@your-name`). Firefox then sees a different add-on, which starts with empty settings.
+- **Check before you upload.** `npx web-ext lint --source-dir builds/firefox` runs the same check as Mozilla. Warnings do not stop the signing, errors do. The build has no errors.
+- **If the command gives up waiting,** the signing still finishes. Fetch the file from the [Developer Hub](https://addons.mozilla.org/developers/): the add-on, then its version.
+- **Source code.** The build is bundled and minified. Mozilla may ask for the readable source; `npx wxt zip -b firefox --mv3` makes `builds/sitejanitor-…-sources.zip`, which you can send along with `--upload-source-code`.
+- **Without the command line.** Run `npm run zip`, upload `builds/sitejanitor-…-firefox.zip` at the Developer Hub, choose **On your own** when asked how to distribute it, and download the signed file from there.
+
+**Without signing.** Firefox ESR, Developer Edition and Nightly accept unsigned add-ons: set `xpinstall.signatures.required` to `false` in `about:config`, run `npm run zip`, and install `builds/sitejanitor-…-firefox.zip` with **Install Add-on From File…**. The normal Firefox and Firefox Beta ignore that setting.
 
 ### Chrome and Edge
 
@@ -69,7 +105,7 @@ A temporary add-on is removed when Firefox restarts. To keep it installed, eithe
 3. Click **Load unpacked** and choose the folder `addon/builds/chrome`.
 4. Pin SiteJanitor from the Extensions (puzzle piece) menu so its button is always visible.
 
-It stays installed across restarts. After a rebuild, press the reload arrow on its card.
+It stays installed across restarts, and nothing needs signing. After a rebuild, press the reload arrow on its card.
 
 ---
 
@@ -80,8 +116,10 @@ It stays installed across restarts. After a rebuild, press the reload arrow on i
 3. **Tidy up**: type in *Keep* or *Drop* to filter (plain text with `*`, or regular expressions). Remove single rows with the ✕.
 4. **Fields** (optional): click *Add a field*, then click a value inside one of the outlined items, such as a price or a date. Give it a name. Every row gets that value as an extra column. See [Fields](#fields) below.
 5. **Export**: *Copy* or *Save* as JSON, CSV or a plain list. Saved files go to `Downloads/SiteJanitor/`.
-6. **Clean page** tab: erase elements by clicking them, and save a cleaned copy of the page's HTML.
-7. **Sign-ins** tab: record how you sign in to a site, so the server can read pages that need an account. See [Pages that need a sign-in](#pages-that-need-a-sign-in).
+6. **Download the files** (optional): when the rows link to PDFs, videos or other files, *Set up* a queue instead of clicking each one. Choose a folder inside Downloads, and whether the files come *All at once*, *A few at a time* or *One by one*. The queue keeps going with the panel closed. Details and limits: [manual](docs/manual.md#29-download-the-files).
+7. **Clean page** tab: erase elements by clicking them, stop the page's JavaScript, and save a cleaned copy of the page's HTML.
+8. **Sign-ins** tab: record how you sign in to a site, so the server can read pages that need an account. See [Pages that need a sign-in](#pages-that-need-a-sign-in).
+9. **Assistant** tab (optional): say what you want in plain words, and a language model on your own computer sets up the grab, the fields and the filters for you. See [The assistant](#the-assistant) below.
 
 *Save as recipe* remembers a setup for next time, fields included.
 
@@ -103,6 +141,27 @@ An item that does not have the value gets an empty one. *Keep* and *Drop* also l
 **Advanced: selectors and sample output**, under the rows, shows the exact selectors in use and the first rows as JSON, the way an export or a published API gives them.
 
 SiteJanitor can only see a page after you click its toolbar button on that page. The shield icon in the panel lets you allow it on every site instead.
+
+### The assistant
+
+The *Assistant* tab is a conversation about the page in front of you, with a language model that runs on your own computer. SiteJanitor has none built in and uses no internet service: you connect a model program.
+
+1. Install [Ollama](https://ollama.com) (or LM Studio, or llama.cpp) and download a model that can use tools, for example `ollama pull` and the model's name.
+2. Open the **Assistant** tab. The address is filled in for Ollama (`http://localhost:11434`; LM Studio: `http://localhost:1234`, llama.cpp: `http://localhost:8080`). Press **Connect**, allow the browser's question, choose the model, press **Use this model**.
+3. Say what you want: "all the products with their name, price and rating", "why is the price empty in some rows?", "keep only the PDFs", "remove the cookie bar".
+
+| | |
+|---|---|
+| **What it sees** | Your selection, its fields and filters, the first rows, and a list of what SiteJanitor itself found wrong with them. The strip at the top of the tab shows the same. |
+| **What it can do** | Look at the page, try selectors, select items, add and change fields, set *Keep* and *Drop*, erase parts of the page. It can also change the page itself, as it is loaded in your browser: edit its HTML, stop its JavaScript, and run code of its own inside the page. Every step is listed in the conversation and appears at once. What it sets up in the panel, erases or edits can be undone there; a stop of the JavaScript and code that has run are undone by reloading the page. |
+| **What it cannot do** | Export, download, publish, use a sign-in or open pages: it tells you which button to press. And it cannot run code on the page by itself: you are shown the code, and it runs only when you press *Run it*. |
+| **Pictures and recordings** | Attach them with the paperclip, by pasting or by dropping: a marked-up screenshot, or a voice memo with your request. Models that cannot see or hear are handled safely: the file is turned away before it is sent when the model program says what the model takes (Ollama, llama.cpp), and otherwise taken out of the conversation again if it is rejected. |
+| **Long conversations** | A model can read only so much at once. Before that is full, the earlier part of the conversation is summarised by the model and the conversation carries on from the summary. The meter under the message box shows how full it is. |
+| **Thinking** | What a reasoning model thinks before it answers is shown in the conversation as a part of its own, written as it comes, which you can hide and show. *Thinking: …* under the message box sets how much the model thinks: Ollama lists the amounts each model takes (off, low, high, …) and those are offered; for other model programs the usual ones are. |
+| **Memory** | Say "remember that …" and the assistant keeps a note for later conversations: how you want things done, or how a site is built (kept for that site only). The notes are stored in the browser and given to whichever model you connect. When it only got something right after several failed tries, it analyses what went wrong and asks whether to remember the lesson; nothing is kept without your click. **Memory** under the message box lists and removes notes. |
+| **Privacy** | What the assistant reads of a page goes to the address you connected, and nowhere else. With a model on your own computer, nothing leaves it. |
+
+A small local model makes mistakes: check the rows. Everything else is in the [manual](docs/manual.md#214-the-assistant).
 
 ---
 
@@ -327,7 +386,8 @@ A recipe (`PUT /api/apis/<name>`) may also carry `fields`, `params` (the default
 
 ## 5. Security
 
-- **Add-on**: no access to any site until you click its button there. It never contacts the network except the SiteJanitor server you connect it to.
+- **Add-on**: no access to any site until you click its button there. It never contacts the network except the SiteJanitor server you connect it to and, if you use the assistant, the model address you connect.
+- **Assistant**: the model runs where you point it. An address on the internet would receive parts of the pages you use the assistant on; the panel says which kind of address it is. What the model does is listed in the panel, and what it sets up, erases or edits there can be undone. Code it wants to run on the page is shown to you first and runs only when you allow it: such code can do whatever the page itself can do, in your signed-in session, so read it before you press *Run it*. Web pages can contain text meant to mislead a model, so check what it set up.
 - **API key**: required for every server endpoint except `/api/health`. Generated on first start, or set `SITEJANITOR_API_KEY` in `.env`.
 - **Flow key**: a second, weaker key for Node-RED and read-only programs. It cannot change, delete or run an API, and it cannot see or change sign-ins. Node-RED is never given the admin key.
 - **Sign-ins**: the passwords are encrypted with a secret that is kept apart from the database, in `data/state/login-key.txt` (or `SITEJANITOR_LOGIN_SECRET`). They are never sent back. The signed-in sessions in `data/state/sessions/` are as good as the password while they last: protect the `data/state` folder like a password file.
@@ -356,6 +416,7 @@ npm test             # unit tests
 npm run typecheck
 npm run build        # builds/firefox, builds/chrome, and server/apis/extractor.js
 npm run icons        # after changing the icon: the PNG sizes and the server's copy
+npm run sbom         # after changing dependencies: the list of libraries under "About" (npm run build does it too)
 ```
 
 `server/apis/extractor.js` is generated from `addon/src/lib`. The server runs it inside its headless browser, so it finds exactly the rows the add-on shows. After changing extraction or filter code, run `npm run build` and rebuild the server image.
@@ -365,11 +426,13 @@ The icon is one drawing, `addon/public/icon/icon.svg`. `npm run icons` makes the
 | Where | What |
 |---|---|
 | `src/lib/` | Plain logic with no browser APIs: selectors, extraction, fields, filters, export, HTML cleaning. Unit tested. |
+| `src/lib/` (assistant) | `llm.ts` talks to the model program (OpenAI-style chat API). `agent.ts` is the harness: instructions, the loop of model replies and tool calls. `tools.ts` are the tools the model gets, `inspect.ts` what they read from the page, `diagnose.ts` the findings about a selection. `page-tools.ts` are the tools that change the page itself: `page-edit.ts` holds the HTML edits and what is read of the page's scripts, `page-script.ts` the code that is carried into the page's own world to run a script or to stop the page's JavaScript. `conversation.ts` and `compaction.ts` keep the conversation inside the model's context window by summarising it. `attachments.ts` holds the rules for pictures and recordings. `notes.ts` is the assistant's memory: the notes, the `remember` and `forget` tools, and the look back at failed tries that offers a lesson. |
 | `src/entrypoints/content.ts` | Runs inside the page: picking, outlines, erasing, recording a sign-in. |
-| `src/entrypoints/sidepanel/` | The panel (React): `Extract`, `Fields`, `Publish`, `Clean`, `Logins`. |
+| `src/entrypoints/sidepanel/` | The panel (React): `Extract`, `Fields`, `Download`, `Publish`, `Clean`, `Logins`, `Assistant`. `chat.ts` keeps the assistant's conversation and connects its tools to the panel; `consent.tsx` asks you before the assistant runs code on the page; `attach.ts` reads attached pictures and recordings. |
 | `src/entrypoints/help/` | The built-in guide (`help.html`), opened by the **?** icon. `reference.tsx` and `examples.tsx` hold the text; `mocks.tsx` draws the pictures of the panel from the panel's own styles and icons. |
-| `src/entrypoints/background.ts` | Opens the panel when the toolbar button is clicked. |
+| `src/entrypoints/background/` | Opens the panel when the toolbar button is clicked (`index.ts`), and runs the download queue (`downloads.ts`; its rules are in `src/lib/downloads.ts`). |
 | `public/icon/` | The icon: `icon.svg` (the drawing) and the PNG sizes made from it. |
+| `scripts/sbom.mjs` | Makes `src/lib/sbom.json`, the software bill of materials shown in the guide's *About and licences* section. It builds the add-on once with source maps and reads from them which libraries are really inside, then takes versions, licences and licence texts from `node_modules`. A library without a licence file gets its text from `scripts/licences/`. A test fails when the list is out of date or holds a licence that has not been accepted. |
 
 ### Server without Docker
 
@@ -418,6 +481,8 @@ python manage.py test apis        # tests
 - Crawling: headless browser, pagination up to the page limit, infinite scroll, sign-in and session handling, changing parts of the address per call, extraction with selectors and regex. JavaScript transform and combining several APIs through Node-RED flows ([guide](server/nodered/README.md)), on the stored results after the crawl.
 - Output and management: storage of recipes and results, cached results when the source is down, JSON / CSV / RSS, API key check, web console with schedule editing, management API, code snippets.
 - Extra: scheduled download of linked files; events over MQTT (new rows, full result, errors); a restricted flow key; derived datasets.
+- Extra, add-on: a download queue for the files the rows link to; an assistant that runs on a local language model, with tools to look at the page and set up the panel, summarising of long conversations, pictures and sound recordings as attachments, a memory of notes that outlasts the conversation and the model, and the model's thinking shown in the conversation with a choice of how much it thinks.
+- Extra, add-on, changing the page itself: stopping the page's JavaScript (a button under *Clean page*), and for the assistant edits to the page's HTML that can be taken back, a look at the page's scripts, and running code inside the page once the user has allowed it.
 
 "Field naming and collections" is read here as: an API is a collection of rows, each with its named fields.
 
@@ -427,9 +492,25 @@ python manage.py test apis        # tests
 - Add-on: unit tests, and a scripted run in a real Chromium against a running server and worker, from picking on a page to reading the published API, including fields, changing address parts and recording a sign-in.
 - Add-on in a real Firefox, installed and opened with its actual toolbar button: grabbing, saving a file, publishing, picking a field, and recording a sign-in that the server then used.
 - Node-RED: the starter and example flows against a running server, with a stand-in MQTT broker.
+- Assistant: unit tests of the harness with a scripted model, and scripted runs in a real Chromium and a real Firefox against Ollama with a small local model: connecting (in Firefox with the real permission question), selecting with fields, repairing a field, erasing page parts, filtering, automatic summarising in an 8k context window, a picture and a spoken recording as attachments, and a model without sound support turning a recording away.
+- Assistant's memory: unit tests with a scripted model; the harness against Ollama with a small and a larger local model (remembering on request, a note for one site, using a note in a new chat, forgetting, saving nothing unasked, and writing a lesson after two failed tries); and the panel in a real Chromium with the model's answers scripted (the Memory view, the card for a kept note and taking it back, the question after failed tries, and notes outlasting the panel and a change of model).
+- Changing the page itself: unit tests, and scripted runs in a real Chromium and a real Firefox with a scripted stand-in for the model, on local test pages: HTML edits and taking them back, code that runs only after *Run it* (and not after *Don't run* or *Stop*), its result and errors reaching the model, stopping the JavaScript (timers, animation frames, click listeners, code in attributes, a blocked right-click), picking and erasing on a stopped page, and pages with a Content-Security-Policy (one that forbids added code, one that signs its scripts). Also the harness against Ollama with a small and a larger local model choosing the tools themselves, outside the browser: an HTML edit and taking it back, reading the page's scripts, code that ran after it was allowed and not after it was refused, and stopping the JavaScript.
+- Assistant's thinking: unit tests, and the panel in a real Chromium against Ollama with two local models, one with amounts of its own and one that only thinks or does not: the amounts offered are the ones Ollama lists for the model, the thinking is written into the conversation as it comes and apart from the answer, hiding and showing it (and new thinking coming as the last was left), and *off* and the highest amount reaching the model program and changing what the model does.
 
 **Not yet run**
 
 - Everything Docker: the Compose file, the images, PostgreSQL, the three-container split, the Mosquitto and Node-RED containers. All of the above was tested without Docker (SQLite, one worker process, a stand-in MQTT broker).
 - Several workers at once against PostgreSQL.
 - Sign-in recording on real-world sites. It was tested on a local test site with a plain form.
+- Live page editing in a browser with a real model choosing the tools (the browser runs above used a scripted stand-in for the model; the real models were run against the harness outside the browser), and on real-world sites.
+- The assistant with LM Studio and llama.cpp (only Ollama was run), with a model that has no tool support or takes no pictures (those paths are covered by unit tests only), and on real-world sites: it was tested on a local test shop.
+- The assistant's memory in Firefox, and in a browser with a real model answering (the real models were run against the harness outside the browser).
+- The assistant's thinking in Firefox, and with LM Studio and llama.cpp: how they send the thinking, and whether they heed or reject the chosen amount, is covered by unit tests only.
+
+---
+
+## 8. Author and third-party software
+
+SiteJanitor was written by Rene Radojčić (<rene.radojcic@atristech.com>).
+
+The add-on contains five third-party libraries, all under the MIT licence: `react`, `react-dom`, `scheduler`, `wxt` and `@wxt-dev/browser`. The exact versions and the full licence texts are in the add-on itself: open the guide with the **?** icon and go to *About and licences*. The same list is in `addon/src/lib/sbom.json`. The server's libraries are named in `server/requirements.txt`.

@@ -2,6 +2,7 @@ import { browser, defineContentScript } from '#imports';
 import { byteLength, cleanHtml, OWN_UI } from '@/lib/clean';
 import { elementToRow, fieldValue } from '@/lib/extract';
 import { findText, htmlOf, outline, probe, selectionReport } from '@/lib/inspect';
+import { applyEdit, listScripts, PAGE_EVENTS, scriptCode, stripHandlers } from '@/lib/page-edit';
 import { chosen, relativeSelector, similarSelectors, suggestFieldName, uniqueSelector } from '@/lib/selector';
 import type {
   Field,
@@ -389,6 +390,38 @@ function start() {
     notify({ type: 'erased', count: erasedCount() });
   }
 
+  // ── Editing the page's HTML, with undo ────────────────────────────────
+  // Kept apart from what was erased: "Undo" under "Clean page" brings back
+  // erased elements, and an edit is taken back on its own.
+
+  const editStack: (() => void)[] = [];
+
+  // ── Stopping the page's JavaScript ────────────────────────────────────
+  // The side panel stops what is running (lib/page-script.ts, inside the
+  // page's own world). Here, the code written into the HTML is taken out, and
+  // events are kept from reaching the page's code from now on.
+
+  let scriptsOff = false;
+
+  /**
+   * Stops an event on its way down, before it reaches the page: so the
+   * page's listeners never hear of it, while the browser still does its own
+   * part (follow the link, type the letter, scroll). SiteJanitor's own
+   * listeners sit on the window as well, and still get it.
+   */
+  function hush(event: Event) {
+    if (event.target !== window) event.stopPropagation();
+  }
+
+  function stopScripts() {
+    const gone = stripHandlers(document);
+    if (!scriptsOff) {
+      scriptsOff = true;
+      PAGE_EVENTS.forEach((name) => window.addEventListener(name, hush, true));
+    }
+    return gone;
+  }
+
   // ── Talking to the side panel ─────────────────────────────────────────
 
   function handle(message: ToPage): unknown {
@@ -399,6 +432,8 @@ function start() {
           host: location.hostname,
           title: document.title,
           erased: erasedCount(),
+          edits: editStack.length,
+          scriptsOff,
         } satisfies PageInfo;
       case 'scan':
         return scan(message.selector, message.fields ?? []);
@@ -456,6 +491,30 @@ function start() {
         erase(found);
         return { erased: erasedCount() - before };
       }
+      case 'scripts':
+        return listScripts(document, message.limit, scriptsOff);
+      case 'scriptCode':
+        return scriptCode(document, message.number, message.from, message.budget);
+      case 'editPage': {
+        setMarks([]);
+        setHover(null);
+        const done = applyEdit(document, message.edit);
+        if ('error' in done) return done;
+        editStack.push(done.undo);
+        notify({ type: 'edited', edits: editStack.length });
+        return { changed: done.changed, stripped: done.stripped, what: done.what };
+      }
+      case 'undoEdit': {
+        do {
+          const undo = editStack.pop();
+          if (!undo) break;
+          undo();
+        } while (message.all === true);
+        notify({ type: 'edited', edits: editStack.length });
+        return { edits: editStack.length };
+      }
+      case 'stopScripts':
+        return stopScripts();
     }
   }
 

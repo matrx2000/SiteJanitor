@@ -19,6 +19,13 @@ export interface LlmSettings {
   window: number;
   /** Summarise the conversation by itself before the window is full. */
   autoCompact: boolean;
+  /**
+   * How much the model thinks before it answers, as it is sent to the server
+   * ("none", "low", "high", …). Empty: left to the model.
+   */
+  thinking: string;
+  /** Whether the model's thinking is shown open in the conversation as it comes. */
+  showThinking: boolean;
 }
 
 /** Assumed when the server does not say and you have not: what most local setups can hold. */
@@ -67,6 +74,8 @@ export interface Usage {
 
 export interface Reply {
   text: string;
+  /** What the model reasoned before it answered, when it did and the server passes it on. Shown to the user, never sent back. */
+  thinking?: string;
   calls: ToolCall[];
   /** What the server counted, when it says. */
   usage?: Usage;
@@ -77,8 +86,8 @@ export interface Reply {
 export interface Listener {
   /** The reply's text so far, each time it grows. */
   text?(soFar: string): void;
-  /** The model is reasoning before it answers. */
-  thinking?(): void;
+  /** The model is reasoning before it answers: its reasoning so far, each time it grows. */
+  thinking?(soFar: string): void;
 }
 
 export type LlmProblem =
@@ -307,6 +316,89 @@ export async function detectSenses(
   return unknown;
 }
 
+// ── Thinking ───────────────────────────────────────────────────────────────
+
+/** One amount of thinking a model can be asked for. */
+export interface ThinkingLevel {
+  /** What is sent to the server. */
+  value: string;
+  /** What the panel calls it. */
+  label: string;
+}
+
+/** What is known about a model's thinking. */
+export interface Thinking {
+  /** Whether the model can think at all. null: the server does not say. */
+  can: boolean | null;
+  /** The amounts to choose from, least first. */
+  levels: ThinkingLevel[];
+  /** The label of what the model does when it is not told, when the server says. */
+  usual: string;
+}
+
+const OFF: ThinkingLevel = { value: 'none', label: 'Off' };
+
+/** Offered when the server does not say what the model takes: the amounts the OpenAI-style API names. */
+export const USUAL_LEVELS: ThinkingLevel[] = [OFF, { value: 'low', label: 'Low' }, { value: 'medium', label: 'Medium' }, { value: 'high', label: 'High' }];
+
+export const UNKNOWN_THINKING: Thinking = { can: null, levels: USUAL_LEVELS, usual: '' };
+
+const LEVEL_NAMES: Record<string, string> = { minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Maximum', ultra: 'Maximum' };
+
+/** One of the values Ollama lists for a model, as an amount to choose. */
+function levelOf(value: unknown): ThinkingLevel | null {
+  if (value === false || value === 'off' || value === 'none') return OFF;
+  // A model that only thinks or does not: any amount switches it on.
+  if (value === true) return { value: 'medium', label: 'On' };
+  if (typeof value !== 'string' || !value) return null;
+  return { value, label: LEVEL_NAMES[value] ?? value.charAt(0).toUpperCase() + value.slice(1) };
+}
+
+/**
+ * What Ollama says about a model (the answer of /api/show) as the amounts of
+ * thinking to choose from. Null when it says nothing about thinking.
+ */
+export function thinkingOf(shown: unknown): Thinking | null {
+  const { thinking, capabilities } = (shown ?? {}) as { thinking?: { values?: unknown; default?: unknown }; capabilities?: unknown };
+  if (thinking && Array.isArray(thinking.values)) {
+    const levels: ThinkingLevel[] = [];
+    for (const value of thinking.values) {
+      const level = levelOf(value);
+      if (level && !levels.some((one) => one.value === level.value)) levels.push(level);
+    }
+    const can = levels.some((level) => level !== OFF);
+    return { can, levels: can ? levels : [], usual: can ? (levelOf(thinking.default)?.label ?? '') : '' };
+  }
+  // An older Ollama: it says whether the model thinks, not how much.
+  if (Array.isArray(capabilities)) return capabilities.includes('thinking') ? { ...UNKNOWN_THINKING, can: true } : { can: false, levels: [], usual: '' };
+  return null;
+}
+
+/**
+ * How much a model can be made to think, when the server tells. Ollama lists
+ * each model's amounts; for any other server the usual ones are offered.
+ */
+export async function detectThinking(settings: Pick<LlmSettings, 'url' | 'key' | 'model'>, fetcher: Fetcher = fetch): Promise<Thinking> {
+  try {
+    const response = await fetcher(`${new URL(settings.url).origin}/api/show`, {
+      method: 'POST',
+      body: JSON.stringify({ model: settings.model }),
+      headers: headers(settings, true),
+      credentials: 'omit',
+      signal: soon(4000),
+    });
+    return (response.ok ? thinkingOf(await response.json()) : null) ?? UNKNOWN_THINKING;
+  } catch {
+    return UNKNOWN_THINKING;
+  }
+}
+
+/** A server's way of saying that it does not take the amount of thinking it was sent. */
+const NO_EFFORT = /reasoning|think|effort/i;
+
+/** True for an error that sending no amount of thinking may cure. */
+export const refusesThinking = (error: unknown) => error instanceof LlmError && error.kind === 'rejected' && NO_EFFORT.test(error.message);
+
 // ── Reading a reply ────────────────────────────────────────────────────────
 
 /** A tool call written out as text, for models that cannot be given tools the regular way. */
@@ -323,6 +415,14 @@ export function visible(raw: string): string {
     .replace(/<tool_call>[\s\S]*?<\/tool_call>/gi, '')
     .replace(/<tool_call>[\s\S]*$/i, '')
     .trim();
+}
+
+/** The reasoning a model wrote into its text, between <think> and </think>. */
+export function thoughtsIn(raw: string): string {
+  return [...raw.matchAll(/<think>([\s\S]*?)(?:<\/think>|$)/gi)]
+    .map((found) => (found[1] ?? '').trim())
+    .filter(Boolean)
+    .join('\n\n');
 }
 
 function callFrom(json: string, names: readonly string[] | null): Omit<ToolCall, 'id'> | null {
@@ -377,6 +477,8 @@ interface Chunk {
  */
 export class ReplyBuilder {
   private raw = '';
+  /** Reasoning the server sends apart from the text. */
+  private reasoned = '';
   private readonly calls: { id: string; name: string; args: string }[] = [];
   /** Where the call a server numbers `index` is kept in `calls`. */
   private readonly slots = new Map<number, number>();
@@ -395,10 +497,15 @@ export class ReplyBuilder {
     const piece = choice.delta ?? choice.message;
     if (!piece) return;
 
-    if (piece.reasoning || piece.reasoning_content) on.thinking?.();
+    // Ollama calls it `reasoning`, llama.cpp and LM Studio `reasoning_content`.
+    const reasoned = [piece.reasoning, piece.reasoning_content].find((part): part is string => typeof part === 'string' && part !== '');
+    if (reasoned) {
+      this.reasoned += reasoned;
+      on.thinking?.(this.thinking());
+    }
     if (typeof piece.content === 'string' && piece.content) {
       this.raw += piece.content;
-      if (/<think>(?![\s\S]*<\/think>)/i.test(this.raw)) on.thinking?.();
+      if (/<think>(?![\s\S]*<\/think>)/i.test(this.raw)) on.thinking?.(this.thinking());
       else on.text?.(visible(this.raw));
     }
     for (const part of piece.tool_calls ?? []) {
@@ -420,6 +527,11 @@ export class ReplyBuilder {
     }
   }
 
+  /** The model's reasoning so far, whichever way it came: in a field of its own, or in the text. */
+  private thinking(): string {
+    return [this.reasoned.trim(), thoughtsIn(this.raw)].filter(Boolean).join('\n\n');
+  }
+
   /** `names`: the tools on offer, when the model was told to write its calls as text. */
   done(names: readonly string[] | null = null): Reply {
     const native = this.calls.filter((call) => call.name);
@@ -428,8 +540,10 @@ export class ReplyBuilder {
       : textToolCalls(this.raw, names);
     // A reply that is one bare tool call has no text of its own.
     const bare = !native.length && calls.length > 0 && !/<tool_call>/i.test(this.raw);
+    const thinking = this.thinking();
     return {
       text: bare ? '' : visible(this.raw),
+      ...(thinking ? { thinking } : {}),
       calls: calls.map((call, at) => ({ id: native[at]?.id || `call_${at + 1}`, ...call })),
       ...(this.usage ? { usage: this.usage } : {}),
       cut: this.finish === 'length',
@@ -456,12 +570,14 @@ export interface ChatRequest {
   /** The tools on offer when calls are written as text. */
   textTools?: readonly string[] | null;
   maxTokens?: number;
+  /** How much the model should think before it answers: one of its `ThinkingLevel` values. Left out: as the model does by itself. */
+  effort?: string;
 }
 
 /** Send a conversation and read the model's reply as it arrives. */
 export async function chat(
   settings: Pick<LlmSettings, 'url' | 'key' | 'model'>,
-  { messages, tools, textTools = null, maxTokens }: ChatRequest,
+  { messages, tools, textTools = null, maxTokens, effort }: ChatRequest,
   on: Listener = {},
   signal?: AbortSignal,
   fetcher: Fetcher = fetch,
@@ -473,6 +589,8 @@ export async function chat(
     stream_options: { include_usage: true },
     ...(tools?.length ? { tools: tools.map((tool) => ({ type: 'function', function: tool })) } : {}),
     ...(maxTokens ? { max_tokens: maxTokens } : {}),
+    // The OpenAI-style name for it, which Ollama reads. A server that does not know it ignores it, or says so (refusesThinking).
+    ...(effort ? { reasoning_effort: effort } : {}),
   };
   const response = await request(fetcher, `${settings.url}/chat/completions`, {
     method: 'POST',

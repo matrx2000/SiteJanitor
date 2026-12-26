@@ -6,11 +6,43 @@ import { ceilingOf } from '@/lib/compaction';
 import type { PanelView } from '@/lib/diagnose';
 import { applyFilter } from '@/lib/filter';
 import type { HtmlOf, Outline, Probe, SelectionReport, TextHits } from '@/lib/inspect';
-import { chat, DEFAULT_WINDOW, detectSenses, detectWindow, LlmError, type LlmSettings } from '@/lib/llm';
+import {
+  chat,
+  type ChatRequest,
+  DEFAULT_WINDOW,
+  detectSenses,
+  detectThinking,
+  detectWindow,
+  type Listener,
+  LlmError,
+  type LlmSettings,
+  refusesThinking,
+  type Thinking,
+  UNKNOWN_THINKING,
+} from '@/lib/llm';
+import type { ScriptCode, Scripts } from '@/lib/page-edit';
+import {
+  addNote,
+  emptyNotebook,
+  isNoteTool,
+  MAX_NOTES,
+  memoryAsText,
+  type Note,
+  NOTE_TOOLS,
+  type Notebook,
+  noteBudget,
+  type NoteStore,
+  readNotebook,
+  reflect,
+  removeNote,
+  runNoteTool,
+  siteOf,
+} from '@/lib/notes';
 import { type Panel, panelState, runTool, TOOLS } from '@/lib/tools';
 import type { ToPage } from '@/lib/types';
 import { AttachError, mediaKind, readAttachment } from './attach';
 import { passAsLocal } from './bridge';
+import { askToRun, cancelAsk, forgetTrust } from './consent';
 import type { Peek, Session } from './session';
 
 /**
@@ -19,32 +51,59 @@ import type { Peek, Session } from './session';
  *
  * The conversation lives only in this panel's memory. It is gone when the
  * panel closes, and is sent nowhere but to the model you connected.
+ *
+ * What outlasts it are the assistant's notes ("Memory"): kept in the
+ * browser's storage, apart from the model's settings, so that they stay when
+ * the model is changed or forgotten.
  */
 
 const KEY = 'llm';
+const NOTES_KEY = 'assistantNotes';
+/** The tools that work on the panel, and the two that work on the memory. */
+const ALL_TOOLS = [...TOOLS, ...NOTE_TOOLS];
+const MEMORY_FULL = `The memory is full: it holds ${MAX_NOTES} notes. Remove some under “Memory” first.`;
 /** Where Ollama listens, the most common local model server. */
 export const DEFAULT_LLM_ADDRESS = 'http://localhost:11434';
 
 export async function loadLlm(): Promise<LlmSettings | null> {
   const stored = (await browser.storage.local.get(KEY))[KEY] as Partial<LlmSettings> | undefined;
   if (!stored?.url || !stored.model) return null;
-  return { url: stored.url, key: stored.key ?? '', model: stored.model, window: stored.window ?? 0, autoCompact: stored.autoCompact ?? true };
+  return {
+    url: stored.url,
+    key: stored.key ?? '',
+    model: stored.model,
+    window: stored.window ?? 0,
+    autoCompact: stored.autoCompact ?? true,
+    thinking: stored.thinking ?? '',
+    showThinking: stored.showThinking ?? true,
+  };
 }
 
 /** One line of the conversation as the panel draws it. */
 export type Shown =
   | { id: number; kind: 'user'; text: string; files?: ShownFile[] }
   | { id: number; kind: 'assistant'; text: string; live: boolean }
+  /** What the model reasoned before a reply or a step. `seconds`: how long it took, once it is over. */
+  | { id: number; kind: 'thought'; text: string; live: boolean; seconds: number }
   | { id: number; kind: 'tool'; name: string; args: string; short: string; result: string; state: 'running' | 'done' | 'failed' }
   | { id: number; kind: 'note'; text: string; detail?: string }
+  /**
+   * Something for the assistant's memory. 'asking': a lesson from failed
+   * tries, which the user is asked about (`detail`: what failed and what
+   * worked). 'kept': saved as the note numbered `note`.
+   */
+  | { id: number; kind: 'memory'; text: string; site: string; detail?: string; state: 'asking' | 'kept' | 'declined'; note?: number }
   | { id: number; kind: 'error'; text: string };
+
+export type MemoryLine = Extract<Shown, { kind: 'memory' }>;
+export type ThoughtLine = Extract<Shown, { kind: 'thought' }>;
 
 /** A picture or recording as the conversation shows it: without the file itself. */
 export type ShownFile = Pick<Attachment, 'kind' | 'name' | 'seconds' | 'preview'>;
 
 type Draft = Shown extends infer One ? (One extends Shown ? Omit<One, 'id'> : never) : never;
 
-export type Busy = null | 'waiting' | 'thinking' | 'writing' | 'working' | 'compacting';
+export type Busy = null | 'waiting' | 'thinking' | 'writing' | 'working' | 'compacting' | 'reflecting';
 
 /** The panel's state as the assistant's tools see it. */
 export function viewOf(now: Peek): PanelView {
@@ -84,6 +143,20 @@ function panelFor(session: () => Session): Panel {
     erase: async (selector) => (await session().eraseSelector(selector)) ?? null,
     undo: (all) => session().undo(all),
     show: (rowId) => session().hover(rowId, true),
+    // Changing the page itself, its HTML and its JavaScript: see lib/page-tools.ts.
+    scripts: (limit) => page<Scripts>({ type: 'scripts', limit }),
+    scriptCode: (number, from, budget) => page<ScriptCode>({ type: 'scriptCode', number, from, budget }),
+    editPage: async (edit) => (await session().editPage(edit)) ?? null,
+    edits: () => session().editsNow(),
+    undoEdit: (all) => session().undoEdit(all),
+    stopScripts: async () => (await session().stopScripts()) ?? null,
+    runScript: async (code, why, limit) => {
+      const now = session().peek();
+      if (!now.ready) return null;
+      // Code runs on the page only when the user has seen it and said yes.
+      if (!(await askToRun(code, why, now.page?.host ?? ''))) return 'denied';
+      return (await session().runScript(code, limit)) ?? null;
+    },
   };
 }
 
@@ -117,6 +190,8 @@ export function useAssistant(s: Session) {
   const [detected, setDetected] = useState<number | null>(null);
   /** Whether the model takes pictures and sound, when the server says. */
   const [senses, setSenses] = useState<Senses>(UNKNOWN_SENSES);
+  /** How much the model can be made to think, when the server says. */
+  const [thinks, setThinks] = useState<Thinking>(UNKNOWN_THINKING);
   /** Pictures and recordings waiting to go with the next message. */
   const [pending, setPending] = useState<Attachment[]>([]);
   /** Why a file could not be attached. */
@@ -129,7 +204,41 @@ export function useAssistant(s: Session) {
   const memory = useRef<Memory>(newMemory());
   const running = useRef<AbortController | null>(null);
   const current = useRef({ settings: null as LlmSettings | null, detected: null as number | null, senses: UNKNOWN_SENSES, pending: [] as Attachment[] });
-  const ids = useRef({ next: 1, live: 0, call: 0 });
+  /** `thought`: the line the model's reasoning is being written into, and `since` when it began. */
+  const ids = useRef({ next: 1, live: 0, call: 0, thought: 0, since: 0 });
+  /** The server would not take the amount of thinking that is set: it is no longer sent. */
+  const effortRefused = useRef(false);
+
+  /** What the assistant keeps for later conversations. It belongs to no model: changing or forgetting the model leaves it. */
+  const [book, setBook] = useState<Notebook>(emptyNotebook);
+  const kept = useRef<Notebook>(book);
+
+  const putBook = useCallback(async (next: Notebook) => {
+    kept.current = next;
+    setBook(next);
+    await browser.storage.local.set({ [NOTES_KEY]: next });
+  }, []);
+
+  useEffect(() => {
+    const take = (stored: unknown) => {
+      kept.current = readNotebook(stored);
+      setBook(kept.current);
+    };
+    void browser.storage.local.get(NOTES_KEY).then((stored) => take(stored[NOTES_KEY]));
+    // A panel in another window keeps notes in the same place.
+    const onChanged = (changes: Record<string, { newValue?: unknown }>, area: string) => {
+      if (area === 'local' && changes[NOTES_KEY]) take(changes[NOTES_KEY].newValue);
+    };
+    browser.storage.onChanged.addListener(onChanged);
+    return () => browser.storage.onChanged.removeListener(onChanged);
+  }, []);
+
+  /** The memory as the assistant's tools reach it. The site is that of the page as it is now. */
+  const store = useRef<NoteStore>({
+    book: () => kept.current,
+    site: () => siteOf(session.current.page?.host),
+    save: putBook,
+  }).current;
 
   const putPending = useCallback((next: Attachment[]) => {
     current.current.pending = next;
@@ -146,6 +255,14 @@ export function useAssistant(s: Session) {
     setSenses(found);
   }, []);
 
+  /** Ask the server how much this model can be made to think. */
+  const measureThinking = useCallback(async () => {
+    const now = current.current.settings;
+    if (!now) return;
+    const found = await detectThinking(now);
+    if (current.current.settings?.url === now.url && current.current.settings.model === now.model) setThinks(found);
+  }, []);
+
   useEffect(() => {
     void loadLlm().then(async (stored) => {
       current.current.settings = stored;
@@ -153,8 +270,9 @@ export function useAssistant(s: Session) {
       if (!stored) return;
       await passAsLocal(stored.url);
       void measureSenses();
+      void measureThinking();
     });
-  }, [measureSenses]);
+  }, [measureSenses, measureThinking]);
 
   const windowOf = () => current.current.settings?.window || current.current.detected || DEFAULT_WINDOW;
 
@@ -178,14 +296,59 @@ export function useAssistant(s: Session) {
     setShown((before) => before.map((line) => (line.id === id ? ({ ...line, ...patch } as Shown) : line)));
   }, []);
 
+  /** The model's reasoning has ended: its line stays, with how long it took. */
+  const endThought = useCallback(() => {
+    const at = ids.current;
+    if (!at.thought) return;
+    change(at.thought, { live: false, seconds: Math.round((Date.now() - at.since) / 1000) });
+    at.thought = 0;
+  }, [change]);
+
+  /** Send to the model, with the amount of thinking that is set, as long as its server takes one. */
+  const talk = useCallback(
+    async (model: LlmSettings, request: ChatRequest, on: Listener, signal?: AbortSignal) => {
+      const effort = effortRefused.current ? '' : model.thinking;
+      if (!effort) return chat(model, request, on, signal);
+      try {
+        return await chat(model, { ...request, effort }, on, signal);
+      } catch (error) {
+        if (!refusesThinking(error)) throw error;
+        effortRefused.current = true;
+        add({ kind: 'note', text: 'The model’s program did not take the amount of thinking that is set, so the model thinks as much as it does by itself.' });
+        return chat(model, request, on, signal);
+      }
+    },
+    [add],
+  );
+
   const depsFor = useCallback(
     (model: LlmSettings): AgentDeps => ({
-      tools: TOOLS,
-      chat: (request, on, signal) => chat(model, request, on, signal),
-      run: (name, args, budget) => runTool(panel, name, args, budget),
+      tools: ALL_TOOLS,
+      chat: (request, on, signal) => talk(model, request, on, signal),
+      run: async (name, args, budget) => {
+        if (!isNoteTool(name)) return runTool(panel, name, args, budget);
+        const outcome = await runNoteTool(store, name, args);
+        // What was kept is shown where it can be taken back, not only as a step.
+        if (outcome.note) add({ kind: 'memory', text: outcome.note.text, site: outcome.note.site, state: 'kept', note: outcome.note.id });
+        return outcome;
+      },
       state: (budget) => panelState(panel, budget),
+      remembered: () => memoryAsText(kept.current.notes, store.site(), noteBudget(windowOf())),
+      ...(kept.current.learn
+        ? {
+            reflect: (turns, signal) =>
+              reflect(turns, {
+                ask: async (messages, stop) => (await talk(model, { messages, tools: null }, {}, stop)).text,
+                window: windowOf(),
+                site: store.site(),
+                known: kept.current.notes,
+                signal,
+              }),
+          }
+        : {}),
     }),
-    [panel],
+    // `book` is named so that what is sent, and its size, follow the notes as they change.
+    [panel, store, add, book, talk],
   );
 
   const onEvent = useCallback(
@@ -193,18 +356,29 @@ export function useAssistant(s: Session) {
       const at = ids.current;
       switch (event.type) {
         case 'waiting':
+          // A new request: what was thought for the one before is over.
+          endThought();
           setBusy('waiting');
           break;
         case 'thinking':
           setBusy('thinking');
+          // Some servers say that the model is thinking, and keep what it thinks to themselves.
+          if (!event.text) break;
+          if (at.thought) change(at.thought, { text: event.text });
+          else {
+            at.since = Date.now();
+            at.thought = add({ kind: 'thought', text: event.text, live: true, seconds: 0 });
+          }
           break;
         case 'text':
           if (!event.text) break;
+          endThought();
           setBusy('writing');
           if (at.live) change(at.live, { text: event.text });
           else at.live = add({ kind: 'assistant', text: event.text, live: true });
           break;
         case 'said':
+          endThought();
           if (at.live && event.text) change(at.live, { text: event.text, live: false });
           else if (at.live) setShown((before) => before.filter((line) => line.id !== at.live));
           else if (event.text) add({ kind: 'assistant', text: event.text, live: false });
@@ -219,6 +393,12 @@ export function useAssistant(s: Session) {
           break;
         case 'compacting':
           setBusy('compacting');
+          break;
+        case 'reflecting':
+          setBusy('reflecting');
+          break;
+        case 'lesson':
+          add({ kind: 'memory', text: event.lesson.text, site: event.lesson.site, state: 'asking', ...(event.lesson.analysis ? { detail: event.lesson.analysis } : {}) });
           break;
         case 'compacted':
           add({
@@ -243,7 +423,7 @@ export function useAssistant(s: Session) {
           break;
       }
     },
-    [add, change],
+    [add, change, endThought],
   );
 
   /** Run something that talks to the model, one at a time, with its errors shown in the conversation. */
@@ -253,6 +433,8 @@ export function useAssistant(s: Session) {
       if (!model || running.current) return;
       const controller = new AbortController();
       running.current = controller;
+      // Stopped while it waits for a yes or no to running code: that is a no.
+      controller.signal.addEventListener('abort', cancelAsk);
       try {
         await job(model, controller.signal);
       } catch (error) {
@@ -260,6 +442,7 @@ export function useAssistant(s: Session) {
         // Whatever was being written stays, as far as it got.
         if (at.live) change(at.live, { live: false });
         at.live = 0;
+        endThought();
         setShown((before) => before.map((line) => (line.kind === 'tool' && line.state === 'running' ? { ...line, state: 'failed', short: 'Not finished' } : line)));
         if (error instanceof LlmError && error.kind === 'stopped') add({ kind: 'note', text: 'Stopped.' });
         else add({ kind: 'error', text: explain(error) });
@@ -269,7 +452,7 @@ export function useAssistant(s: Session) {
         void measureWindow();
       }
     },
-    [add, change, measureWindow],
+    [add, change, endThought, measureWindow],
   );
 
   /**
@@ -354,10 +537,43 @@ export function useAssistant(s: Session) {
 
   const stop = useCallback(() => running.current?.abort(), []);
 
+  /** Keep a note that was typed in. Gives back why not, when it was not kept. */
+  const remember = useCallback(
+    async (text: string, site: string): Promise<string | null> => {
+      const added = addNote(kept.current, text, site, 'user');
+      if ('known' in added) return 'A note already says this.';
+      if ('problem' in added) return added.problem === 'full' ? MEMORY_FULL : 'Type what to remember first.';
+      await putBook(added.book);
+      return null;
+    },
+    [putBook],
+  );
+
+  const forgetNote = useCallback((id: number) => void putBook(removeNote(kept.current, id)), [putBook]);
+  const forgetAllNotes = useCallback(() => void putBook({ ...kept.current, notes: [] }), [putBook]);
+  const setLearn = useCallback((learn: boolean) => void putBook({ ...kept.current, learn }), [putBook]);
+
+  /** The user's answer to "should this be remembered?". */
+  const answerLesson = useCallback(
+    async (line: MemoryLine, keep: boolean) => {
+      if (!keep) return change(line.id, { state: 'declined' });
+      const added = addNote(kept.current, line.text, line.site, 'lesson');
+      if ('problem' in added) {
+        add({ kind: 'error', text: MEMORY_FULL });
+        return;
+      }
+      if ('book' in added) await putBook(added.book);
+      change(line.id, { state: 'kept', note: 'known' in added ? added.known.id : added.note.id });
+    },
+    [add, change, putBook],
+  );
+
   const reset = useCallback(() => {
     running.current?.abort();
+    forgetTrust();
     memory.current = { ...newMemory(), textTools: memory.current.textTools, ratio: memory.current.ratio };
     ids.current.live = 0;
+    ids.current.thought = 0;
     setShown([]);
     setUse(null);
   }, []);
@@ -376,15 +592,39 @@ export function useAssistant(s: Session) {
         current.current.senses = UNKNOWN_SENSES;
         setDetected(null);
         setSenses(UNKNOWN_SENSES);
+        setThinks(UNKNOWN_THINKING);
         putPending([]);
         setAttachProblem(null);
         setShown([]);
         setUse(null);
+        ids.current.live = 0;
+        ids.current.thought = 0;
+        void measureThinking();
       }
+      // Another amount of thinking, or another model: it is tried again.
+      if (before?.url !== next.url || before.model !== next.model || before.thinking !== next.thinking) effortRefused.current = false;
       void measureWindow();
       void measureSenses();
     },
-    [measureWindow, measureSenses, putPending],
+    [measureWindow, measureSenses, measureThinking, putPending],
+  );
+
+  /** Choose how much the model thinks before it answers. It holds from the next message on; the conversation stays. */
+  const setThinking = useCallback(
+    (thinking: string) => {
+      const now = current.current.settings;
+      if (now && now.thinking !== thinking) void save({ ...now, thinking });
+    },
+    [save],
+  );
+
+  /** Whether the model's thinking is shown open as it comes: follows what the user last did with it. */
+  const setShowThinking = useCallback(
+    (showThinking: boolean) => {
+      const now = current.current.settings;
+      if (now && now.showThinking !== showThinking) void save({ ...now, showThinking });
+    },
+    [save],
   );
 
   const forget = useCallback(async () => {
@@ -396,6 +636,8 @@ export function useAssistant(s: Session) {
     setSettings(null);
     setDetected(null);
     setSenses(UNKNOWN_SENSES);
+    setThinks(UNKNOWN_THINKING);
+    effortRefused.current = false;
     setPending([]);
     setAttachProblem(null);
     setShown([]);
@@ -413,6 +655,18 @@ export function useAssistant(s: Session) {
     stop,
     reset,
     compactNow,
+    /** The assistant's memory: its notes, whether lessons are offered after failed tries, and what changes them. */
+    notes: book.notes,
+    learn: book.learn,
+    remember,
+    forgetNote,
+    forgetAllNotes,
+    setLearn,
+    answerLesson,
+    /** How much the model can be made to think, and the two choices about it: how much, and whether it is shown open. */
+    thinks,
+    setThinking,
+    setShowThinking,
     /** What the model takes besides text, the files waiting to be sent, and why one was turned away. */
     senses,
     pending,

@@ -4,8 +4,10 @@ import { SMALLEST_USEFUL_WINDOW } from '@/lib/compaction';
 import { diagnose } from '@/lib/diagnose';
 import type { SelectionReport } from '@/lib/inspect';
 import { listModels, LlmError, type LlmSettings, normalizeLlmAddress, whereIs } from '@/lib/llm';
+import { MAX_NOTE_CHARS, MAX_NOTES, type Note, siteOf } from '@/lib/notes';
 import { openHelp, passAsLocal, requestOrigin } from './bridge';
-import { type AssistantState, type Busy, DEFAULT_LLM_ADDRESS, explain, type Shown, type ShownFile, viewOf } from './chat';
+import { type AssistantState, type Busy, DEFAULT_LLM_ADDRESS, explain, type MemoryLine, type Shown, type ShownFile, type ThoughtLine, viewOf } from './chat';
+import { RunQuestion } from './consent';
 import { Icon } from './Icon';
 import { Markdown } from './Markdown';
 import type { Session } from './session';
@@ -21,6 +23,7 @@ const BUSY: Record<Exclude<Busy, null>, string> = {
   writing: 'Writing…',
   working: 'Working on the page…',
   compacting: 'Summarising the conversation so far…',
+  reflecting: 'That took a few tries. Looking at what went wrong…',
 };
 
 /** Shorter names for the model's tools, for the conversation. */
@@ -37,9 +40,19 @@ const TOOL_NAMES: Record<string, string> = {
   show_on_page: 'Showing a row on the page',
   erase_from_page: 'Erasing from the page',
   undo_erase: 'Bringing back what was erased',
+  edit_page: 'Editing the page',
+  undo_edit: 'Taking back an edit',
+  page_scripts: "Looking at the page's scripts",
+  run_script: 'Running code on the page',
+  stop_scripts: "Stopping the page's JavaScript",
+  remember: 'Remembering',
+  forget: 'Forgetting a note',
 };
 
 const thousands = (tokens: number) => (tokens >= 1000 ? `${Math.round(tokens / 1000)}k` : String(tokens));
+
+/** How long something took, in words: "8 s", "1 min 20 s". */
+const lasted = (seconds: number) => (seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`);
 
 /**
  * Talk to a language model on your own computer about the page in front of
@@ -48,14 +61,16 @@ const thousands = (tokens: number) => (tokens >= 1000 ? `${Math.round(tokens / 1
  */
 export function Assistant({ s, a }: Props) {
   const [editing, setEditing] = useState(false);
+  const [remembering, setRemembering] = useState(false);
   if (a.settings === undefined) return <p className="quiet center">One moment…</p>;
   if (a.settings === null || editing) return <Setup a={a} onDone={() => setEditing(false)} canCancel={a.settings !== null} />;
-  return <Chat s={s} a={a} settings={a.settings} onEdit={() => setEditing(true)} />;
+  if (remembering) return <Memory s={s} a={a} onDone={() => setRemembering(false)} />;
+  return <Chat s={s} a={a} settings={a.settings} onEdit={() => setEditing(true)} onMemory={() => setRemembering(true)} />;
 }
 
 // ── The conversation ───────────────────────────────────────────────────────
 
-function Chat({ s, a, settings, onEdit }: Props & { settings: LlmSettings; onEdit: () => void }) {
+function Chat({ s, a, settings, onEdit, onMemory }: Props & { settings: LlmSettings; onEdit: () => void; onMemory: () => void }) {
   const [draft, setDraft] = useState('');
   const [dropping, setDropping] = useState(false);
   const end = useRef<HTMLDivElement>(null);
@@ -142,10 +157,18 @@ function Chat({ s, a, settings, onEdit }: Props & { settings: LlmSettings; onEdi
           </div>
         )}
 
-        {shown.map((line) => (
-          <Line key={line.id} line={line} />
-        ))}
-        {busy && busy !== 'writing' && (
+        {shown.map((line) =>
+          line.kind === 'memory' ? (
+            <MemoryCard key={line.id} line={line} a={a} />
+          ) : line.kind === 'thought' ? (
+            <Thought key={line.id} line={line} startOpen={settings.showThinking} onToggle={a.setShowThinking} />
+          ) : (
+            <Line key={line.id} line={line} />
+          ),
+        )}
+        <RunQuestion />
+        {/* While the thinking is being written into the conversation, it says so itself. */}
+        {busy && busy !== 'writing' && !(busy === 'thinking' && shown.some((line) => line.kind === 'thought' && line.live)) && (
           <p className="chat-busy" role="status">
             <span className="chat-dot" /> {BUSY[busy]}
           </p>
@@ -213,12 +236,23 @@ function Chat({ s, a, settings, onEdit }: Props & { settings: LlmSettings; onEdi
           <button className="linkish chat-model" title={`${settings.model} at ${settings.url}. Click to change.`} onClick={onEdit}>
             {settings.model}
           </button>
+          <ThinkingChoice a={a} settings={settings} />
           <span
             className={`chat-meter${full >= 85 ? ' high' : ''}`}
             title={`The model can read about ${thousands(a.window)} tokens at once${a.windowKnown ? '' : ' (assumed: the server does not say)'}. This conversation takes ${full}% of what may be sent. When it is full, the earlier part is summarised.`}
           >
             <span style={{ width: `${full}%` }} />
           </span>
+        </div>
+        {/* The model and how it is set on one line, what to do with the conversation on the next. */}
+        <div className="chat-meta">
+          <button
+            className="linkish"
+            onClick={onMemory}
+            title="What the assistant remembers from one conversation to the next, with any model. Say “remember that …”, or look here."
+          >
+            Memory{a.notes.length > 0 && ` (${a.notes.length})`}
+          </button>
           <button className="linkish" disabled={Boolean(busy) || shown.length === 0} onClick={a.compactNow} title="Summarise the conversation so far, to make room">
             Summarise
           </button>
@@ -228,6 +262,77 @@ function Chat({ s, a, settings, onEdit }: Props & { settings: LlmSettings; onEdi
         </div>
       </footer>
     </>
+  );
+}
+
+/**
+ * How much the model thinks before it answers. The amounts are the model's
+ * own when its server lists them (Ollama does), the usual ones otherwise.
+ */
+function ThinkingChoice({ a, settings }: { a: AssistantState; settings: LlmSettings }) {
+  const { can, levels, usual } = a.thinks;
+  if (can === false) {
+    return (
+      <span className="chat-think off" title={`${settings.model} does not think before it answers: its server says so.`}>
+        No thinking
+      </span>
+    );
+  }
+  // An amount that was chosen before and is not on this model's list stays choosable, so that it is seen.
+  const options = levels.some((level) => level.value === settings.thinking) || !settings.thinking ? levels : [...levels, { value: settings.thinking, label: settings.thinking }];
+  const chosen = options.find((level) => level.value === settings.thinking);
+  return (
+    <select
+      className="chat-think"
+      value={settings.thinking}
+      onChange={(e) => a.setThinking(e.target.value)}
+      aria-label="How much the model thinks before it answers"
+      title={`How much the model thinks before it answers: ${chosen ? chosen.label.toLowerCase() : `left to the model${usual ? ` (${usual.toLowerCase()})` : ''}`}. More thinking takes longer and is often better. ${
+        can ? 'These are the amounts this model takes.' : 'The server does not say what this model takes, so the usual amounts are offered.'
+      } It holds from your next message on.`}
+    >
+      <option value="">Thinking: default{usual && ` (${usual.toLowerCase()})`}</option>
+      {options.map((level) => (
+        <option key={level.value} value={level.value}>
+          Thinking: {level.label.toLowerCase()}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/**
+ * What the model reasoned before a reply or a step: a part of the
+ * conversation that opens and closes. Open, it is a small window of its own
+ * that follows the writing, so the conversation around it stays in sight.
+ * New thinking comes open or closed as the user last left one.
+ */
+function Thought({ line, startOpen, onToggle }: { line: ThoughtLine; startOpen: boolean; onToggle: (open: boolean) => void }) {
+  const [open, setOpen] = useState(startOpen);
+  const text = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (line.live && open && text.current) text.current.scrollTop = text.current.scrollHeight;
+  }, [line.text, line.live, open]);
+  return (
+    <details
+      className={`chat-thought${line.live ? ' live' : ''}`}
+      open={open}
+      onToggle={(event) => {
+        const now = event.currentTarget.open;
+        if (now === open) return;
+        setOpen(now);
+        onToggle(now);
+      }}
+    >
+      <summary title={open ? 'Hide what the model thought' : 'Show what the model thought'}>
+        {line.live ? <span className="chat-dot" /> : <Icon name="bulb" size={13} />}
+        <span>{line.live ? 'Thinking…' : line.seconds >= 1 ? `Thought for ${lasted(line.seconds)}` : 'Thought'}</span>
+        <span className="chat-thought-toggle">{open ? 'Hide' : 'Show'}</span>
+      </summary>
+      <div className="chat-thought-text" ref={text}>
+        {line.text}
+      </div>
+    </details>
   );
 }
 
@@ -360,7 +465,57 @@ function FileChip({ file, onRemove }: { file: ShownFile; onRemove?: () => void }
   );
 }
 
-function Line({ line }: { line: Shown }) {
+/**
+ * A note in the conversation. A lesson from failed tries is a question:
+ * nothing is kept until "Remember" is pressed. A note that was kept can be
+ * taken back right here.
+ */
+function MemoryCard({ line, a }: { line: MemoryLine; a: AssistantState }) {
+  const where = line.site ? `only on ${line.site}` : 'on every page';
+  if (line.state === 'asking') {
+    return (
+      <div className="chat-memory asking">
+        <p>
+          <Icon name="bookmark" size={14} /> <strong>That took a few tries. Should I remember this for next time?</strong>
+        </p>
+        <blockquote>{line.text}</blockquote>
+        <p className="hint">It would hold {where}, with any model you connect.</p>
+        {line.detail && (
+          <details>
+            <summary>What went wrong</summary>
+            <p>{line.detail}</p>
+          </details>
+        )}
+        <div className="form-buttons">
+          <button className="btn primary small" onClick={() => void a.answerLesson(line, true)}>
+            Remember
+          </button>
+          <button className="btn small" onClick={() => void a.answerLesson(line, false)}>
+            No
+          </button>
+        </div>
+      </div>
+    );
+  }
+  if (line.state === 'declined') return <p className="chat-note">Not remembered.</p>;
+  // Kept, unless it was removed since: here, by the assistant, or under "Memory".
+  const there = a.notes.some((note) => note.id === line.note);
+  return (
+    <div className={`chat-memory${there ? '' : ' gone'}`}>
+      <p>
+        <Icon name="bookmark" size={14} filled={there} /> {there ? `Remembered, ${where}:` : 'Forgotten again:'}
+      </p>
+      <blockquote>{line.text}</blockquote>
+      {there && line.note !== undefined && (
+        <button className="linkish" onClick={() => a.forgetNote(line.note!)}>
+          Forget it
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Line({ line }: { line: Exclude<Shown, MemoryLine | ThoughtLine> }) {
   if (line.kind === 'user') {
     return (
       <div className="msg user">
@@ -412,6 +567,121 @@ function Line({ line }: { line: Shown }) {
         {line.result && `\n\n${line.result}`}
       </pre>
     </details>
+  );
+}
+
+// ── The memory ─────────────────────────────────────────────────────────────
+
+const day = (iso: string) => {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString();
+};
+
+/** What the assistant remembers: every note, with a way to remove it or add one by hand. */
+function Memory({ s, a, onDone }: Props & { onDone: () => void }) {
+  const [draft, setDraft] = useState('');
+  const [here, setHere] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const site = siteOf(s.page?.host);
+  // The notes that hold on the page that is open come first: those the assistant is told right now.
+  const told = (note: Note) => !note.site || note.site === site;
+  const notes = [...a.notes].sort((x, y) => Number(told(y)) - Number(told(x)) || y.id - x.id);
+
+  const add = (event: FormEvent) => {
+    event.preventDefault();
+    void a.remember(draft, here ? site : '').then((why) => {
+      setProblem(why);
+      if (!why) setDraft('');
+    });
+  };
+
+  return (
+    <div className="scroll">
+      <section className="card">
+        <h2>
+          <Icon name="bookmark" /> Memory
+        </h2>
+        <p className="hint">
+          Notes the assistant keeps from one conversation to the next. They are kept in this browser and are part of
+          the instructions of whichever model you connect. In the chat, say “remember that …” or “forget that …”.
+        </p>
+
+        {notes.length === 0 ? (
+          <p className="quiet">Nothing is remembered yet.</p>
+        ) : (
+          <ul className="notes">
+            {notes.map((note) => (
+              <li key={note.id} className={told(note) ? undefined : 'elsewhere'}>
+                <div>
+                  <span>{note.text}</span>
+                  <small>
+                    {note.site ? `Only on ${note.site}` : 'Every page'}
+                    {note.from === 'lesson' && ' · learned from failed tries'}
+                    {day(note.added) && ` · ${day(note.added)}`}
+                  </small>
+                </div>
+                <button className="icon-btn" title="Forget this note" aria-label={`Forget: ${note.text}`} onClick={() => a.forgetNote(note.id)}>
+                  <Icon name="x" size={13} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <form className="stack ruled" onSubmit={add}>
+          <textarea
+            value={draft}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              setProblem(null);
+            }}
+            rows={2}
+            maxLength={MAX_NOTE_CHARS}
+            placeholder="Something to remember, e.g. “I want prices as plain numbers, without the currency.”"
+            aria-label="A note to remember"
+          />
+          {site && (
+            <label className="check">
+              <input type="checkbox" checked={here} onChange={(e) => setHere(e.target.checked)} />
+              Only on {site}
+            </label>
+          )}
+          {problem && <p className="error">{problem}</p>}
+          <div className="form-buttons">
+            <button className="btn primary" disabled={!draft.trim() || a.notes.length >= MAX_NOTES}>
+              Remember
+            </button>
+            <button type="button" className="btn" onClick={onDone}>
+              Back to the chat
+            </button>
+          </div>
+          {a.notes.length >= MAX_NOTES && <p className="hint">The memory is full: it holds {MAX_NOTES} notes. Remove one to add another.</p>}
+        </form>
+
+        <label className="check ruled">
+          <input type="checkbox" checked={a.learn} onChange={(e) => a.setLearn(e.target.checked)} />
+          After several failed tries, ask me whether to remember what was learned
+        </label>
+        <p className="hint">
+          When steps fail and the work then goes right, the model is asked once more: what went wrong, and what would
+          have made the first try work. You are shown the answer and decide whether it is kept.
+        </p>
+
+        {a.notes.length > 0 && (
+          <button
+            className="linkish danger"
+            onClick={() => {
+              if (confirm(`Forget all ${a.notes.length} notes? This cannot be undone.`)) a.forgetAllNotes();
+            }}
+          >
+            Forget everything
+          </button>
+        )}
+        <button className="linkish" onClick={() => void openHelp('assistant-memory')}>
+          <Icon name="help" size={13} /> How the memory works
+        </button>
+      </section>
+    </div>
   );
 }
 
@@ -473,7 +743,9 @@ function Setup({ a, onDone, canCancel }: { a: AssistantState; onDone: () => void
 
   const use = async () => {
     if (!model) return;
-    await a.save({ url, key: key.trim(), model, window, autoCompact });
+    // An amount of thinking belongs to the model it was chosen for.
+    const same = saved?.url === url && saved.model === model;
+    await a.save({ url, key: key.trim(), model, window, autoCompact, thinking: same ? saved.thinking : '', showThinking: saved?.showThinking ?? true });
     onDone();
   };
 

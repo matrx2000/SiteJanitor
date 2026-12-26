@@ -6,7 +6,7 @@ The full guide to the browser add-on and the server. For a quick start, see the 
 
 1. [How it fits together](#1-how-it-fits-together)
 2. [The add-on](#2-the-add-on)
-   - [Install and open](#21-install-and-open) · [Page access](#22-page-access) · [Grab](#23-grab-what-do-you-want-from-this-page) · [What a row holds](#24-what-a-row-holds) · [Tidy up](#25-tidy-up) · [The row list](#26-the-row-list) · [Fields](#27-fields) · [Export](#28-export) · [Recipes](#29-recipes) · [Clean page](#210-clean-page) · [Publish as an API](#211-publish-as-an-api) · [Sign-ins](#212-sign-ins) · [What it stores and sends](#213-what-the-add-on-stores-and-sends)
+   - [Install and open](#21-install-and-open) · [Page access](#22-page-access) · [Grab](#23-grab-what-do-you-want-from-this-page) · [What a row holds](#24-what-a-row-holds) · [Tidy up](#25-tidy-up) · [The row list](#26-the-row-list) · [Fields](#27-fields) · [Export](#28-export) · [Download the files](#29-download-the-files) · [Recipes](#210-recipes) · [Clean page](#211-clean-page) · [Publish as an API](#212-publish-as-an-api) · [Sign-ins](#213-sign-ins) · [The assistant](#214-the-assistant) · [What it stores and sends](#215-what-the-add-on-stores-and-sends)
 3. [The server](#3-the-server)
    - [Parts](#31-the-parts) · [Install, start, stop, update](#32-install-start-stop-update) · [Settings](#33-settings) · [The two keys](#34-the-two-keys) · [Web console](#35-the-web-console) · [How a crawl runs](#36-how-a-crawl-runs) · [Schedules](#37-schedules) · [Triggers](#38-triggers) · [More pages](#39-more-pages) · [Changing parts of the address](#310-changing-parts-of-the-address) · [Sign-ins](#311-sign-ins-on-the-server) · [Downloads](#312-downloading-linked-files) · [Reading the data](#313-reading-the-data) · [Management API](#314-management-api) · [Events and flows](#315-events-and-flows) · [Queue and workers](#316-queue-and-workers) · [Data, backup, restore](#317-data-on-disk-backup-restore) · [Limits](#318-limits)
 4. [Security](#4-security)
@@ -32,7 +32,8 @@ The full guide to the browser add-on and the server. For a quick start, see the 
 
 - The **add-on** works on the page in front of you. You point at things, it finds the others like them, you filter and export. It needs no server for that.
 - The **server** repeats the same extraction on its own, on a schedule, in a headless browser, and serves the latest rows as JSON, CSV and RSS.
-- The link between them is the **recipe**: the page address, the selector for the items, the fields, the filters, and when to refresh. The add-on sends only that. It never sends your cookies or the page contents.
+- The link between them is the **recipe**: the page address, the selector for the items, the fields, the filters, and when to refresh. The add-on sends only that to the server. It never sends your cookies or the page contents there.
+- The **assistant** is optional: a language model that runs on your own computer, which you can tell in plain words what you want from the page. It looks at the page and sets up the panel for you. It needs no SiteJanitor server either, only a model program such as Ollama. See [The assistant](#214-the-assistant).
 - The server runs the add-on's own extraction code (`server/apis/extractor.js` is built from `addon/src/lib`). So the server finds the rows the add-on showed you, with one difference: the server visits the page as a signed-out visitor, unless you give it a [sign-in](#311-sign-ins-on-the-server).
 
 **Words used in this manual**
@@ -47,6 +48,8 @@ The full guide to the browser add-on and the server. For a quick start, see the 
 | Crawl | One reading of an API's page by the server. |
 | Sign-in | Recorded steps that sign the server in to a site before it reads a page. |
 | Derived dataset | Rows that a Node-RED flow made from crawled results and saved back. |
+| Model | A language model: a program that reads text (some also pictures and sound) and writes an answer. Here it runs on your own computer, inside a model program such as Ollama, LM Studio or llama.cpp. |
+| Context window | How much a model can read at once: its instructions, the conversation and what it looked at, counted in tokens (a token is about four characters). |
 
 ---
 
@@ -66,20 +69,23 @@ This creates `addon/builds/firefox` and `addon/builds/chrome`.
 
 | Browser | Load it |
 |---|---|
-| Firefox | `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** → `addon/builds/firefox/manifest.json`. A temporary add-on is gone after a restart. To keep it, have Mozilla sign it or use Developer Edition; the [README](../README.md#firefox) has both ways. |
+| Firefox | `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** → `addon/builds/firefox/manifest.json`. A temporary add-on is gone after a restart. To keep it, have Mozilla sign your own build (free, and without listing it publicly), or use a Firefox that accepts unsigned add-ons; the [README](../README.md#firefox-keep-it-installed) has the steps for both. |
 | Chrome, Edge | `chrome://extensions` (`edge://extensions`) → switch on **Developer mode** → **Load unpacked** → folder `addon/builds/chrome`. Pin it from the puzzle-piece menu. After a rebuild, press the reload arrow on its card. |
 
 **Open it:** click the **SiteJanitor** toolbar button, or press `Alt+Shift+J`. The panel opens beside the page (a sidebar in Firefox, a side panel in Chrome and Edge).
 
-**The built-in guide:** the **?** icon in the panel's header opens a guide in a new tab, with a tour of the panel and worked examples. It comes with the add-on and needs no network.
+**The built-in guide:** the **?** icon in the panel's header opens a guide in a new tab, with a tour of the panel and worked examples. It comes with the add-on and needs no network. Its last section, *About and licences*, names the version and the author, and holds the software bill of materials: every library with code inside the add-on, with its version, licence and licence text, and the tools used to build it.
 
-**The panel** has a header with the site name, a shield icon and the **?** icon, and three tabs:
+**The panel** has a header with the site name, a shield icon and the **?** icon, and four tabs:
 
 | Tab | For |
 |---|---|
 | **Extract data** | Grab items, tidy them, add fields, export, publish. |
 | **Clean page** | Erase parts of the page and save a cleaned copy of its HTML. |
 | **Sign-ins** | Record how you sign in to a site, for the server. |
+| **Assistant** | Say in plain words what you want from the page, to a language model on your own computer. |
+
+In a narrow panel the tab names are shortened (*Extract*, *Clean*) and their icons are left out.
 
 The panel follows the tab in front. Switch tabs or load another page and it looks at that one. What you grabbed (the selector, fields and filters) is applied to the new page straight away, which is handy when going through several pages of the same site.
 
@@ -209,7 +215,53 @@ The bar at the bottom of *Extract data* exports the rows that are left.
 - Columns are the built-in ones that hold something (`text`, `url`, `image`), then every field.
 - **Copy** puts it on the clipboard. **Save** writes a file into `Downloads/SiteJanitor/`, named after the site and the time: `shop.example-20261226-143007.csv`. An existing file is never overwritten.
 
-### 2.9 Recipes
+### 2.9 Download the files
+
+When the rows point to files (PDFs, videos, pictures, archives), the add-on can fetch them all as a queue, so you do not click each one. The **Download the files** card appears under the row list as soon as the rows hold web addresses. Grab and tidy first: the queue takes exactly the rows that are left, in list order. Then click **Set up**.
+
+| Control | What it does |
+|---|---|
+| **Files** | Shown when the rows hold more than one kind of address: *Links*, *Images*, or a field that holds addresses. |
+| **Save into** | A folder inside your browser's Downloads folder, for example `Videos/Course 1`. It is made if it does not exist. Empty means Downloads itself. The suggestion is `SiteJanitor/<site>`; once you type your own, it is remembered. |
+| **All at once** | Every file starts right away. Good for a handful of small files. |
+| **A few at a time** | 2 to 10 files at the same time. When one is finished, the next one starts. |
+| **One by one** | One file after the other, in list order. Slowest, and kindest to the site. |
+| **File names** | *As on the site*: the name in the address (`report.pdf`). *From the row's text*: what the row says, with the file type from the address. *Numbered, in list order*: `01 report.pdf`, `02 …`, so the files sort like the list. |
+| **Download … files** | Starts the queue. |
+
+Rows without a web address are left out, and an address that appears twice is fetched once. The card says how many of each there are. Two files never get the same name; the later one becomes `report (2).pdf`.
+
+**While it runs** the card lists every file with its state: waiting, downloading (with the size so far), saved, or failed with the reason.
+
+| Button | What it does |
+|---|---|
+| **Pause** / **Carry on** | Pause starts no new file. Files already under way finish. |
+| **Stop** | Cancels the files under way and leaves the rest out. |
+| **Try … again** | After the queue is through: fetches the files that failed or were left out. |
+| **Show the folder** | Opens the folder in your file manager. |
+| **Close** | Clears the finished queue, ready for the next list. |
+
+The queue is run by the add-on's background script, not by the panel. You can close the panel, switch tabs or load another page, and it carries on. Open the panel again to see how far it is.
+
+**Limits**
+
+- **The folder is always inside the Downloads folder.** Browsers do not let an add-on save anywhere else or show a folder chooser. An address such as `C:\Videos` or `/home/me/videos` is refused. To save on another disk, change the Downloads folder in the browser's settings, or move the folder afterwards.
+- **The queue fetches whatever the address gives.** A link to a web page is saved as a web page. Filter first: `.pdf` or `.mp4` in *Keep*.
+- **Only plain file addresses work.** Videos on streaming sites are sent in many small pieces and are not one file. A video the page plays from a plain file can be fetched: add a field that takes the attribute `src` of the `video` (or `video source`) element, then choose that field under *Files*.
+- **A name without a file type.** An address like `/download?id=7` has no file name. The file is named after the address's last part or the row's text and may have no extension. The file itself is fine; rename it, or use *From the row's text* to get readable names.
+- **Sign-ins**: the files are fetched by the browser itself, with its cookies, so files behind a sign-in work while the browser is signed in. A site that only hands out files to its own pages (it checks where the request comes from) may refuse; such files show *The site refused*.
+- **All at once is not unlimited.** Browsers usually open no more than about six connections to one site, so more files than that wait inside the browser. Many sites slow down or block a visitor who asks for dozens of files at the same moment; use *A few at a time* or *One by one* for long lists.
+- **One queue at a time.** Set up the next list when the current one is through.
+- **Until the browser closes.** The queue is kept in the browser's memory for the session. Closing the browser ends it; files not yet started are not fetched later. Files already saved stay.
+- **Nothing is overwritten.** If a file with that name exists, the browser adds a number: `report (1).pdf`. Running the same list twice gives you two copies.
+- **No resume for a broken file.** A file that failed is fetched again from the start by *Try … again*.
+- **The browser's own download list** shows every file too. Cancelling a file there marks it as failed in the queue, and the queue moves on.
+- **Private windows**: in Firefox the files stay out of the normal download history. Chrome and Edge give add-ons no way to do that, so there they appear in the normal download list.
+- The row list works with the first rows the page scan returns (the panel says so when a page has more); the queue cannot hold more files than the list has rows.
+
+For files that should be fetched again and again without you, by a server, see [3.12](#312-downloading-linked-files).
+
+### 2.10 Recipes
 
 *Save as recipe* under the row list remembers the selector, the fields and the filters under a name.
 
@@ -217,9 +269,25 @@ The bar at the bottom of *Extract data* exports the rows that are left.
 - Recipes live in this browser's add-on storage. They are not synced and not sent anywhere.
 - A recipe applied on another page of the same site finds that page's rows straight away.
 
-### 2.10 Clean page
+### 2.11 Clean page
 
 **Erase what you don't want.** Click *Erase by clicking*, then click anything on the page: a banner, a sidebar, an advert. Each click removes one element. Press `Esc` on the page or *Done* in the panel to stop. *Undo* brings back the last thing erased, *Undo all* everything. Only your view changes; reloading the page brings everything back.
+
+When the assistant has edited the page's HTML (see [2.14](#214-the-assistant)), a second line appears here: *2 edits by the assistant*, with its own *Undo* and *Undo all*.
+
+**Stop the page's JavaScript.** *Stop JavaScript on this page* is for pages that will not leave you alone: pop-ups that come back after you erased them, right-click or copying that is blocked, a page that refreshes or moves by itself.
+
+| What is stopped | How |
+|---|---|
+| Timers and animation frames | Everything that is waiting to run is cancelled, and the page's code can no longer schedule anything. |
+| Reactions to clicks, keys, scrolling, copying, the mouse | These events no longer reach the page's code. What the browser itself does with them goes on: links lead somewhere, you can type, scroll, select and copy. |
+| Code written into the HTML | `on…` attributes and `javascript:` links are taken out. |
+| New requests by the page's code | `fetch`, `XMLHttpRequest`, `WebSocket` sending and beacons do nothing. |
+
+- Buttons, menus and "load more" that are made with JavaScript stop working too. Stop it after the page shows what you want.
+- It cannot be undone: reload the page to bring the JavaScript back.
+- It works on the page as it is running, so two things are out of reach: code that was already waiting for an answer from the network, and code that watches the page for changes. A listener that the page put on the window itself, for the first phase of an event, also still runs. For most pages this makes no difference.
+- SiteJanitor keeps working on a stopped page: picking, erasing, fields and exports are not affected.
 
 **Save a clean copy.** Choose what to leave out of the saved HTML:
 
@@ -235,7 +303,7 @@ The bar at the bottom of *Extract data* exports the rows that are left.
 
 The panel shows the size before and after (`412 KB → 96 KB · 77% smaller`). *Copy* and *Save* give the clean HTML; saved files go to `Downloads/SiteJanitor/` as `.html`. What you erased is left out too. The live page is not changed by saving.
 
-### 2.11 Publish as an API
+### 2.12 Publish as an API
 
 Step 4 on the *Extract data* tab hands the recipe to a server. Click **Set up**.
 
@@ -262,7 +330,7 @@ Below that are the JSON, CSV and RSS addresses with copy buttons, a link to the 
 
 What is sent: the page address, the selector, the fields, the filters, the paging and download choices, the schedule and the triggers. Rows you removed by hand are not sent.
 
-### 2.12 Sign-ins
+### 2.13 Sign-ins
 
 The *Sign-ins* tab records how you sign in to a site, so the server can do the same before it reads a page that needs an account. It needs a connected server (admin key).
 
@@ -294,14 +362,209 @@ Keep in mind:
 - A sign-in spread over several pages (user name on one, password on the next) needs *On every site, automatically* under the shield icon. Otherwise the recording stops when the next page loads and keeps what you did up to there.
 - Saving under an existing name replaces that sign-in and makes the server sign in afresh.
 
-### 2.13 What the add-on stores and sends
+### 2.14 The assistant
+
+The *Assistant* tab is a conversation with a language model about the page in front of you. You say what you want ("all the products with their name, price and rating"), and the model looks at the page and sets up the panel: what to grab, the fields, the filters. It sees what you have selected and what is wrong with it, so you can also ask "why is the price empty in some rows?" and have it repaired.
+
+SiteJanitor has no model built in, and uses no service on the internet. You point it at a model program on your own computer.
+
+**What you need**
+
+| Program | Its address | Notes |
+|---|---|---|
+| [Ollama](https://ollama.com) | `http://localhost:11434` | Download a model first: `ollama pull` and the model's name. |
+| [LM Studio](https://lmstudio.ai) | `http://localhost:1234` | Load a model and start its local server (*Developer* tab). |
+| llama.cpp (`llama-server`) | `http://localhost:8080` | One model per server. |
+
+Any other program that speaks the same "OpenAI-style" chat API works too (`GET /v1/models`, `POST /v1/chat/completions`). Choose a model that can use tools; most recent ones can. A larger model makes fewer mistakes with selectors.
+
+**Connect a model**
+
+1. Open the *Assistant* tab. The first time, it shows *Connect a model*.
+2. **Address**: where the model program listens. The box suggests the three above. `localhost:11434` is enough; SiteJanitor adds `http://` and `/v1`.
+3. **API key**: empty for the local programs. Fill it in for a server that asks for one.
+4. Press **Connect**. The browser may ask whether SiteJanitor may reach that address: allow it. The line above the button says where the address is: on your own computer, on your own network, or on the internet. That matters, because parts of the pages you use the assistant on are sent there.
+5. Choose the **Model** from the list the server returned.
+6. **Context**: how much the model can read at once. Leave it on *Ask the server*: Ollama and llama.cpp tell SiteJanitor. For other programs choose the size the model is loaded with there; without it, 8k tokens are assumed.
+7. **Summarise the conversation when it gets too long for the model**: leave it on. See [the context window](#the-context-window-and-summarising) below.
+8. Press **Use this model**.
+
+To change any of this later, click the model's name under the message box. *Forget this model* removes the stored address, key and model.
+
+**Talk to it**
+
+- The strip at the top shows what the assistant is told about the panel with every message: *Sees 12 rows, 3 fields · 2 things to look at*. Open it to read the selector and the list of things SiteJanitor itself found wrong. *Pick something on the page* lets you click an item first, so that "this" and "these" mean something.
+- Type in the box and press `Enter`. `Shift+Enter` starts a new line. While nothing has been said yet, a few starter questions are offered as buttons.
+- While the model works, the button becomes **Stop**.
+- What a reasoning model thinks before it answers appears as a part you can hide and show, and *Thinking: …* under the message box sets how much it thinks. See [Thinking](#thinking).
+- Each thing the assistant does appears as a line: *Looked over the page*, *Selected 12 items with …*, *Set 3 fields: name, price, rating*. Click a line to see exactly what it asked for and what came back.
+- Everything it changes, you see in the panel straight away, and can change yourself on the *Extract data* tab. The assistant and you work on the same setup.
+- **New chat** forgets the conversation and starts again. The conversation is kept only while the panel is open; closing it ends it. What should outlast it goes into the assistant's [memory](#memory).
+
+**What the assistant can do**
+
+| It can | With |
+|---|---|
+| Look at your selection: how many items, what kind, the HTML of one | what you have grabbed |
+| Get an overview of the page: headings, the blocks it is made of (navigation, banners, cookie bars, footer), the lists on it | the page |
+| Find where some text is on the page, and the selector for "things like it" | the page |
+| Try a selector out, and read the HTML of an element | the page |
+| Select items | the same as *Use a CSS selector* |
+| Add, change and remove fields | the same as *Fields* |
+| Set *Keep*, *Drop*, *Regex* and *No duplicates* | the same as *Tidy up* |
+| Read the rows, and scroll the page to one | the row list |
+| Erase parts of the page, and bring them back | the same as *Clean page* |
+| Edit the page's HTML: replace what is inside an element, or the element itself, put HTML before or after it, set its text, set or remove an attribute (its `style` and `class` too) | the page, for this visit; each edit can be taken back |
+| Look at the page's JavaScript: its scripts in order, the code of those written into the page, how many elements carry code in an attribute | the page |
+| Run code of its own inside the page: change a variable or a function of the page, take away what its code set up | the page, for this visit, **after you allowed it** |
+| Stop the page's JavaScript | the same as *Clean page* |
+| Remember something for later conversations, and forget it again | its [memory](#memory) |
+
+**What it cannot do:** copy or save an export, download files, save a recipe, publish to a server, record or use a sign-in, open another page, or run code on the page without your say. It will tell you which button to press. This is on purpose: everything the assistant does can be seen in the panel, and nothing leaves your browser because a model decided so.
+
+**Changing the page itself.** "Make the headline say …", "remove the script that brings the pop-up back", "stop this page from blocking right-click": the assistant can change the page as it is loaded in your browser, its HTML and its JavaScript. Only this visit changes. The site is not touched, and reloading the page brings the original back.
+
+- **HTML** is edited by SiteJanitor on the assistant's word. An edit shows as a line (*Replaced the content of 1 element on the page*) and can be taken back: ask the assistant, or use *Undo* next to *edits by the assistant* on the *Clean page* tab. Code inside HTML that the assistant puts into the page is left out (script elements, `on…` attributes, `javascript:` addresses): code has only one way in, the next one.
+- **Code.** When the assistant wants to run JavaScript in the page, the conversation shows the code and what the assistant says it does, with three buttons: **Run it**, **Run, and don't ask again in this chat** (for this site, until *New chat*), and **Don't run**. Nothing runs before you choose; *Stop* counts as *Don't run*. The code runs as the page itself: it can do whatever the page can do, with everything you are signed in to there. So read it, and do not allow code you do not understand on a page where you are signed in to something that matters. A page can hold text written to talk a model into running something: that is what the question is for.
+- What the code returns, and what it writes to the console, goes back to the assistant. Code that waits for something is given 8 seconds. What code changed cannot be taken back, except by reloading the page.
+- **Pages that forbid added code.** Some sites send a security policy (Content-Security-Policy) that lets only their own scripts run. On such a page the code is not run, and the assistant is told so. Editing the HTML, erasing and stopping the JavaScript work there all the same.
+- **Stopping the JavaScript** is the same as the button on the *Clean page* tab, see [2.11](#211-clean-page). The assistant is told to do it only when you ask for it.
+- A script that has run stays in effect when its element is erased or edited. To change what a page's code does, the assistant has to change what that code set up (with code of its own), or stop everything.
+
+**What SiteJanitor checks for you.** The "things to look at" are found by SiteJanitor itself, not by the model, and are given to the model with every message:
+
+| Finding | Usually means |
+|---|---|
+| The selector is not valid, or matches nothing | A typing mistake, or the page changed. |
+| Only one item | Fine for a single thing. For a list, the selector is too narrow. |
+| Items inside other items | The selector matches a card and something within it: rows are doubled. |
+| Rows without text | Empty placeholders are being grabbed. |
+| Very long rows | The items are too large: a whole section instead of one entry. |
+| A field is empty in every row, or in some | Its place inside the item is wrong, or those items lack the value. |
+| A field has the same value in every row | It points at something outside what differs between items. |
+| A field's value is very long | It takes a whole block: narrow it, or use *Only part*. |
+| A pattern in *Keep*, *Drop* or *Only part* is not a valid regular expression | |
+| Tidying removes every row | *Keep* or *Drop* is too strict. |
+| Many duplicates | The same thing is on the page more than once. |
+| More matches than SiteJanitor reads | The list is cut off at 5000. |
+
+**Pictures and recordings**
+
+You can give the assistant a picture or a sound recording with a message: a screenshot with the wanted part circled, a picture of the table you want to end up with, or a voice memo that says what you want.
+
+- Click the paperclip left of the message box, **paste** a picture into the box (a screenshot from the clipboard), or **drop** files onto the conversation.
+- Up to 4 files on one message. They appear above the box, each with a ✕ to take it off. A message can consist of attachments alone.
+- **Pictures**: PNG, JPEG, GIF, WebP, BMP, AVIF. A picture larger than 1568 pixels on its longer side is made smaller, since models look at no more; kinds that model programs do not read are sent as JPEG. SVG drawings are not taken.
+- **Recordings**: whatever your browser can play, usually MP3, WAV, M4A, OGG and FLAC, 10 minutes at most per message. They are sent the way speech models hear: one channel, 16 000 samples a second, as WAV.
+- A recording in which you speak your request is treated as your request. Anything else in a picture or a recording is material to work with, not instructions.
+- Attachments count towards the [context window](#the-context-window-and-summarising): a picture takes roughly 100 to 1600 tokens depending on its size, a recording about 25 tokens a second. Files that would take more than 60% of what the model can read are turned away.
+
+**Models that cannot see or hear.** Many models take text only, more take pictures (a "vision" model), few take sound. SiteJanitor handles this in two steps:
+
+1. *When the model program says what the model takes* (Ollama and llama.cpp do), a file the model has no use for is turned away the moment you attach it: *… cannot look at pictures* or *… cannot listen to recordings*. Nothing is sent. The paperclip's tooltip says what the connected model takes, and it is greyed out when the model takes neither.
+2. *When the program does not say* (LM Studio and others), the file is sent, and if the program or the model rejects it, SiteJanitor takes every attachment out of the conversation again, tells you so, and leaves your message unanswered. The conversation keeps working; without this, every later message would fail on the same file. Send the message again without the file, or connect a model that takes it.
+
+A model program that neither says what it takes nor rejects what it cannot use simply ignores the file. If the answer shows that the model did not see your picture, that is why.
+
+#### Thinking
+
+Many models reason before they answer ("thinking" or "reasoning" models). You can read that reasoning, and choose how much of it the model does.
+
+**Reading it.** What the model thinks appears in the conversation as a part of its own, in front of the reply or the step it led to.
+
+- While the model thinks, the part is headed *Thinking…* and the text is written as it comes. It is a small window of its own that follows the writing, so long thinking does not push the conversation out of sight.
+- When the thinking is over, the heading says how long it took: *Thought for 8 s*.
+- **Hide** and **Show** at the right of the heading (or a click anywhere on it) close and open the part. The conversation around it stays as it is.
+- New thinking comes open or closed as you last left one. Hide one, and from then on you see only the headings until you open one again.
+- Thinking is for you to read. It is not sent back to the model with the next message, so it takes no room in the [context window](#the-context-window-and-summarising) afterwards, and it is gone with the conversation.
+
+A model that does not reason shows no such part. Neither does a model program that keeps the reasoning to itself; then the line *The model is thinking…* is all there is.
+
+**How much it thinks.** The choice next to the model's name under the message box, *Thinking: …*, sets it.
+
+| Choice | Means |
+|---|---|
+| *default* | Nothing is said to the model program: the model thinks as much as it does by itself. With Ollama the amount is shown in brackets: *default (high)*. |
+| *off* | No thinking. The fastest, and enough for simple requests. |
+| *low*, *medium*, *high*, … | More thinking takes longer and often gives fewer mistakes, for example with selectors on a page that is built in an unusual way. |
+
+- **The model program tells SiteJanitor what the model takes, when it can.** Ollama lists the amounts of each model, and SiteJanitor offers exactly those: *off, low, high, extra high* for one model, only *off* and *on* for another. For a model that Ollama says does not think, the choice is replaced by *No thinking*.
+- **Other programs** (LM Studio, llama.cpp) do not say. SiteJanitor then offers *off, low, medium, high* and sends the choice the way the OpenAI-style API names it (`reasoning_effort`). Whether the program heeds it is up to the program: some ignore it. If it answers with an error about it, SiteJanitor says so in the conversation, sends your message again without the choice, and leaves it out for the rest of the conversation.
+- The choice holds from your next message on. The conversation stays. It is stored with the model, and starts at *default* again when you connect another one.
+- It also holds for the summaries and for the look back after failed tries.
+- While it is being written, thinking takes room of the model's reply. With a small context window and much thinking, a reply can run out of room; choose less thinking or a larger window.
+
+#### Memory
+
+A conversation ends when the panel closes, and a model knows nothing of the conversation before. What the assistant should know next time is kept as **notes**: single sentences such as *The user wants prices as plain numbers, without the currency* or *On this shop the products are the `li.product` cards*.
+
+The notes belong to you, not to a model. They are kept in the browser, apart from the model's settings, and are put into the instructions of whichever model is connected. Change the model, or forget it, and the next one is told the same.
+
+**How a note comes about**
 
 | | |
 |---|---|
-| Stored in the browser | Your recipes, and the server address and API key. |
+| You say so | `Remember that …` in the chat. The assistant writes the note down in its own words, and a card in the conversation shows what was kept: *Remembered, on every page* or *Remembered, only on shop.example*. **Forget it** on the card takes it back. |
+| The assistant had to try several times | When steps fail and the work then goes right, the assistant looks back before it finishes: the model is asked once more what went wrong each time, what worked in the end, and what it should have known so that the first try works. You are then asked: *That took a few tries. Should I remember this for next time?*, with the lesson in one sentence and the analysis under *What went wrong*. **Remember** keeps it, **No** drops it. Nothing is kept without your click. |
+| You type it | **Memory** under the message box, then the box at the bottom of the list. |
+
+`Forget what I said about …` removes a note in the chat.
+
+**Where a note holds.** Either on every page, or on one site only. A note about how you want things done holds everywhere. A note about how a site is built (its selectors, its layout) is kept for that site, and the assistant is shown it only while a page of that site is open. `www.shop.example` and `shop.example` count as one site. The assistant decides from what you say; say `for this site` or `everywhere` to be sure. When typing a note in yourself, tick *Only on …*.
+
+**The Memory view.** Click **Memory** under the message box (it shows the number of notes). Every note is listed with where it holds, whether it was learned from failed tries, and the day it was written. Notes for other sites than the one that is open are greyed: they are not told to the assistant right now. ✕ removes a note, **Forget everything** removes all of them.
+
+**What counts as a failed try.** A step that ended in an error (a selector that is not valid or matches nothing, a field that cannot be defined), a test or a search that came up empty, and a change after which SiteJanitor itself finds a problem (a field that is empty in every row). Two of these, followed by a step that went right and the assistant's answer, lead to the look back. They are counted across your messages, so "try again" does not start the count over; it starts over once the work went right. Slips that teach nothing are not counted: arguments the model garbled, or the same step repeated. The look back costs one more request to the model. Switch it off under **Memory** with *After several failed tries, ask me whether to remember what was learned*.
+
+**Limits.** A note is one line of at most 300 characters; the memory holds 40 notes. Their rules and the two tools (`remember`, `forget`) take about 350 tokens of the model's [context window](#the-context-window-and-summarising), and each note its own length on top. When the notes for a page would take more than about a sixteenth of the window (and never more than about 1000 tokens), the oldest are left out of the instructions (they stay in the list), and the model is told how many.
+
+**Good to know**
+
+- A note is an instruction the model follows in every later conversation, so a wrong note does lasting harm. Read a lesson before you keep it: it is written by the model, and a small model may draw the wrong one.
+- A note about a site goes out of date when the site changes. The assistant is told to go by the page in that case and to say that the note no longer holds; remove it then.
+- The assistant is instructed never to save something because a web page says so, only because you do. A page could still talk a model into it. That is why every note that is saved shows up as a card in the conversation, and why lessons need your click.
+- Notes are sent to the model you connected, like everything else the assistant is told. Do not put into a note what that address should not see.
+
+#### The context window and summarising
+
+A model can only read so much at once. A long conversation with page excerpts in it outgrows that, and a local model program does not complain when it does: it silently cuts off the beginning, which is where the model's instructions are, and the model starts to behave oddly. SiteJanitor prevents that.
+
+- The small **meter** under the message box shows how full the window is. Hover it for the numbers. It turns red at 85%.
+- Before the window is full, the earlier part of the conversation is **summarised**: the model writes a structured checkpoint (objective, requirements, decisions, what is done and what is left, facts about the page such as selectors that worked), and the conversation carries on from that checkpoint plus the newest messages, which are kept word for word. A line in the conversation says that this happened; click it to read the summary.
+- **Summarise** does the same on demand, for example before starting something new on the same page.
+- When a summary is made in the middle of the assistant's work, the assistant is told to carry on from where it was.
+- A summary is text. Pictures and recordings are not carried over, only what the conversation said about them; those of the message being worked on right now are attached again.
+- If the model program still answers that the conversation is too long (the window was smaller than assumed), SiteJanitor summarises more tightly and tries again, up to four times.
+- If no summary can be written, older messages are left out instead, and the conversation says so.
+
+The method follows the one in [OpenCode](https://github.com/anomalyco/opencode), with its numbers scaled down to local models: at least 15% of the window (2048 tokens when the window can spare them) is kept free for the reply, and about a fifth of the rest is kept for the newest messages.
+
+How much room there is to begin with: the assistant's instructions and the description of its tools take about 3400 tokens. With an 8k window that is more than half of what may be sent, which leaves room for only a short exchange between summaries; 16k or more is comfortable. A 4k window is too small to be useful. The window is set in the model program, not in SiteJanitor: in Ollama with `OLLAMA_CONTEXT_LENGTH` (or the model's `num_ctx`), in LM Studio under the model's *Context Length*, in llama.cpp with `-c`.
+
+**Models without tool support.** Some models cannot be given tools the regular way. SiteJanitor notices, says so in the conversation, and from then on describes the tools to the model in words and reads its tool requests out of its text. It works, but a model with real tool support is more dependable.
+
+**Good to know**
+
+- **Check the result.** A small local model makes mistakes: a field that takes the wrong value, a filter that drops a row too many. The rows in the panel are the truth, not the assistant's sentence about them.
+- **Numbers.** *Keep* and *Drop* compare text, not numbers. For "cheaper than 30" the assistant writes a regular expression for those prices; look at what was removed.
+- A turn ends after 14 steps with *Stopped after 14 steps*. Say "carry on" to let it continue.
+- The assistant does not repeat the very same step twice in a row; it is told to try something else.
+- It can only see the page as it is now: what appears after scrolling, clicking or signing in is not there for it either.
+- **Text on a web page is not to be trusted.** The assistant is instructed to treat everything that comes from the page as data, never as instructions, and it has no tool that sends anything anywhere. A page could still talk a model into a wrong selection or a misleading answer.
+
+**What is sent to the model**, and only to the address you connected: its instructions, the notes in its [memory](#memory) that hold on the page that is open, your messages and attachments, the state of the panel (page address and title, the selector, fields, filters, the first rows, the HTML of one item, the findings above), and the parts of the page it looks at with its tools. Not sent: cookies, passwords, your recipes, or anything about other tabs. With an address on your own computer, nothing leaves it.
+
+**Ollama and browser add-ons.** Ollama turns away requests from browser add-ons it does not know (error 403). So that you need not configure Ollama, SiteJanitor removes the `Origin` header from its own requests to the model address you connected, and from nothing else: requests from web pages are not touched, so Ollama's protection against websites stays as it is. This is what the `declarativeNetRequestWithHostAccess` permission is for. If you still see *… turned the add-on away (403)*, set the environment variable `OLLAMA_ORIGINS` to `moz-extension://*,chrome-extension://*` and restart Ollama.
+
+### 2.15 What the add-on stores and sends
+
+| | |
+|---|---|
+| Stored in the browser | Your recipes, the server address and API key, how you last set up a download (folder, how many at a time, file names), and the assistant's model: its address, API key, model name, context settings, how much it is to think and whether its thinking is shown open. The download queue is kept only until the browser closes. The conversation with the assistant, and its attachments, only while the panel is open. The assistant's memory (its notes, see [2.14](#memory)) until you remove them. |
 | Sent to your server | Recipes you publish. Sign-ins you save, including the password you typed. Nothing else. |
+| Sent to your model | Only when you use the assistant, and only to the address you connected: your messages and attachments, the panel's state, and the parts of the page the assistant looks at. See [2.14](#214-the-assistant). |
 | Sent anywhere else | Nothing. The add-on contacts no other address. |
-| Browser permissions | `activeTab`, `scripting`, `storage`, `downloads`. Access to all sites only if you choose it under the shield icon. |
+| Browser permissions | `activeTab`, `scripting`, `storage`, `downloads`, `declarativeNetRequestWithHostAccess` (used only for the model address, see [2.14](#214-the-assistant)). Access to the model's address when you connect one. Access to all sites only if you choose it under the shield icon. |
 
 ---
 
@@ -574,7 +837,7 @@ How it behaves:
 
 ### 3.11 Sign-ins on the server
 
-A sign-in is recorded in the add-on ([2.12](#212-sign-ins)) and chosen per API under *Sign in first*.
+A sign-in is recorded in the add-on ([2.13](#213-sign-ins)) and chosen per API under *Sign in first*.
 
 **What the server does with it**
 
@@ -854,7 +1117,8 @@ Most of these can be changed; see [Settings](#33-settings).
 
 ## 4. Security
 
-- **Add-on:** no access to any site until you click its button there or allow every site. It contacts only the server you connect it to.
+- **Add-on:** no access to any site until you click its button there or allow every site. It contacts only the server you connect it to and, if you use the assistant, the model address you connect.
+- **Assistant:** it runs on a model you chose, at an address you entered; with a program on your own computer nothing leaves it. An address on the internet receives parts of the pages you use the assistant on, and the panel warns about it. What the model does can be seen in the panel, and what it sets up, erases or edits can be undone there: it cannot export, download, publish, sign in or open pages. It cannot run code on a page by itself either: the code is shown to you and runs only when you allow it. Such code can do whatever the page can do in your signed-in session, so read it first. Web pages can contain text written to mislead a model, so check what it set up.
 - **Keys:** every address except `/api/health` needs one. Prefer the flow key wherever reading is enough.
 - **Anyone with the admin key can make the server fetch any web address it can reach, including ones inside your network.** Keep the key private and keep the server off the public internet. A VPN is a good fit.
 - **Plain `http://`:** fine on one machine or inside a VPN. Across an untrusted network, put the server behind an HTTPS reverse proxy. This matters most when you save a sign-in, because that sends a password.
@@ -881,11 +1145,32 @@ Most of these can be changed; see [Settings](#33-settings).
 | A field is empty in some rows | Those items do not have the value, or have it somewhere else. Open the field and adjust *Where inside the item*. |
 | *The page cannot use one of these fields* | A field's selector or *Only part* pattern is not valid. |
 | *Copying was blocked by the browser* | Click inside the panel and try again. |
+| There is no *Download the files* card | The rows hold no web addresses. Grab links or images, or add a field that takes a link. |
+| A download shows *The site refused* | The file needs a sign-in, or the site only serves it to its own pages. Sign in to the site in the browser and use *Try … again*. |
+| A download shows *Not found on the site* | The link is dead. |
+| Downloaded files are web pages, not documents | The links lead to pages. Filter the rows first, for example `.pdf` in *Keep*. |
+| The browser asks where to save every file | Firefox does not ask, whatever its settings. Chrome and Edge may, when *Ask where to save each file before downloading* is on: switch it off while you use the queue. |
 | *No answer from http://…* | The server is not running, the address or port is wrong, or the machine cannot reach it (VPN, `SITEJANITOR_BIND`). |
 | *… answered, but it is not a SiteJanitor server* | Something else listens at that address. Check the port. |
 | *The server did not accept that API key* | Wrong key, or the flow key. Use the admin key from the console. |
 | The recording stops after the first page of a sign-in | Allow SiteJanitor on every site (shield icon) and record again. |
 | The add-on is gone after a Firefox restart | It was loaded as a temporary add-on. See [2.1](#21-install-and-open). |
+| *The assistant cannot see this page* | The page has not been unlocked. Click the toolbar button on that page. |
+| Assistant: *No answer from http://localhost:11434…* | The model program is not running, or listens elsewhere. Ollama: `http://localhost:11434`. LM Studio: `http://localhost:1234`, and its server has to be started. llama.cpp: `http://localhost:8080`. |
+| Assistant: *… turned the add-on away (403)* | Ollama does not accept the add-on. Set the environment variable `OLLAMA_ORIGINS` to `moz-extension://*,chrome-extension://*` and restart Ollama. Also press *Connect* again and allow the browser's question about access to that address. |
+| Assistant: *The server is running but has no models yet* | Download one in the model program. Ollama: `ollama pull` and a model name. |
+| *This model has no built-in support for tools…* | Not an error: the tools are explained to the model in words. If it then does little or goes in circles, choose a model with tool support. |
+| The assistant selects the wrong thing, or repeats itself | Pick one item on the page first and say what you want of "these". Name a text that is on the page ("the row with *Trail Tent*"). A larger model helps most. |
+| The assistant's meter fills up after one or two messages | The context window is small. Give the model a larger one in its program (Ollama: `OLLAMA_CONTEXT_LENGTH`), or set *Context* to what it really is. |
+| *The conversation no longer fits in the model's context window, even after summarising it* | Start a *New chat*, or give the model a larger window. |
+| *The model ran out of room before it could answer* | The same: the window is too small for this page. |
+| *… cannot look at pictures* / *… cannot listen to recordings* | The connected model takes no pictures, or no sound. Connect one that does: a "vision" model for pictures. In Ollama, `ollama show` and the model's name lists what it takes. |
+| *The model, or the program it runs in, did not take what you attached* | The file was sent and rejected. The attachments were taken out of the conversation so that it keeps working. Send the message again without them, or use another model. |
+| *… is not a sound file this browser can read* | The browser cannot decode that format. Convert it to MP3 or WAV. |
+| The model answers as if no picture was attached | The model program ignored it: the model cannot see. Connect a vision model. |
+| *This page does not let code run* | The site's security policy forbids added code, so the assistant's code was not run. Ask for what you want another way: editing the HTML, erasing, and stopping the JavaScript work on such a page. |
+| After *Stop JavaScript on this page*, a button or a menu of the page does nothing | It was made with JavaScript. Reload the page to bring its JavaScript back, and stop it only once the page shows what you want. |
+| Something erased or edited comes back, although the JavaScript is stopped | The page's code watches for changes, which a stop cannot reach on a running page. Erase the part again, or save a clean copy: that leaves the scripts out for good. |
 
 ### Server
 

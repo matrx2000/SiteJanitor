@@ -1,14 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
   chat,
+  detectThinking,
   detectWindow,
   listModels,
   LlmError,
   normalizeLlmAddress,
   problemOf,
+  refusesThinking,
   ReplyBuilder,
   streamedData,
   textToolCalls,
+  thinkingOf,
+  thoughtsIn,
+  UNKNOWN_THINKING,
+  USUAL_LEVELS,
   visible,
   whereIs,
 } from '../src/lib/llm';
@@ -111,14 +117,43 @@ describe('reading a reply', () => {
   });
 
   it('reports thinking, whichever way the server sends it', () => {
-    let thinking = 0;
-    const on = { thinking: () => thinking++ };
+    const thought: string[] = [];
+    const on = { thinking: (soFar: string) => thought.push(soFar) };
     const builder = new ReplyBuilder();
     builder.push(delta({ reasoning: 'The user wants prices' }), on);
     builder.push(delta({ content: '<think>or maybe' }), on);
     builder.push(delta({ content: ' not</think>Done.' }), on);
-    expect(thinking).toBe(2);
-    expect(builder.done().text).toBe('Done.');
+    expect(thought).toEqual(['The user wants prices', 'The user wants prices\n\nor maybe']);
+    expect(builder.done()).toMatchObject({ text: 'Done.', thinking: 'The user wants prices\n\nor maybe not' });
+  });
+
+  it('puts the thinking together as it is streamed, apart from the answer', () => {
+    // Ollama calls the field `reasoning`, llama.cpp and LM Studio `reasoning_content`.
+    for (const field of ['reasoning', 'reasoning_content']) {
+      const thought: string[] = [];
+      const text: string[] = [];
+      const on = { thinking: (soFar: string) => thought.push(soFar), text: (soFar: string) => text.push(soFar) };
+      const builder = new ReplyBuilder();
+      builder.push(delta({ [field]: 'Four list items, ' }), on);
+      builder.push(delta({ [field]: 'each a product.', content: '' }), on);
+      builder.push(delta({ content: 'There are 4 products.' }, 'stop'), on);
+      expect(thought).toEqual(['Four list items,', 'Four list items, each a product.']);
+      expect(text).toEqual(['There are 4 products.']);
+      expect(builder.done()).toMatchObject({ text: 'There are 4 products.', thinking: 'Four list items, each a product.' });
+    }
+    // A reply without thinking has none, and one that was not streamed has it whole.
+    const plain = new ReplyBuilder();
+    plain.push(delta({ content: 'Hello.' }));
+    expect(plain.done()).not.toHaveProperty('thinking');
+    const whole = new ReplyBuilder();
+    whole.push({ choices: [{ message: { content: '391', reasoning: '17 × 23 = 391' }, finish_reason: 'stop' }] });
+    expect(whole.done()).toMatchObject({ text: '391', thinking: '17 × 23 = 391' });
+  });
+
+  it('finds the thinking a model wrote into its text', () => {
+    expect(thoughtsIn('<think>First this.</think>Answer.<think>\nThen that.\n</think>More.')).toBe('First this.\n\nThen that.');
+    expect(thoughtsIn('<think>still going')).toBe('still going');
+    expect(thoughtsIn('No thinking here.')).toBe('');
   });
 
   it('reads lines of a stream', () => {
@@ -215,5 +250,82 @@ describe('talking to a server', () => {
 
     const other = (async () => new Response('', { status: 404 })) as unknown as typeof fetch;
     expect(await detectWindow(MODEL, other)).toBeNull();
+  });
+});
+
+describe('how much a model thinks', () => {
+  it('reads the amounts Ollama lists for a model', () => {
+    // A model with amounts of its own. "off" and false are the same thing said twice.
+    expect(thinkingOf({ capabilities: ['completion', 'tools', 'thinking'], thinking: { values: [false, 'off', 'low', 'high', 'xhigh'], default: 'high' } })).toEqual({
+      can: true,
+      levels: [
+        { value: 'none', label: 'Off' },
+        { value: 'low', label: 'Low' },
+        { value: 'high', label: 'High' },
+        { value: 'xhigh', label: 'Extra high' },
+      ],
+      usual: 'High',
+    });
+    // A model that thinks or does not.
+    expect(thinkingOf({ thinking: { values: [false, true], default: true } })).toEqual({
+      can: true,
+      levels: [
+        { value: 'none', label: 'Off' },
+        { value: 'medium', label: 'On' },
+      ],
+      usual: 'On',
+    });
+    // A model that cannot stop thinking, with an amount this add-on has no name for.
+    expect(thinkingOf({ thinking: { values: ['low', 'deep'], default: 'low' } })).toMatchObject({ can: true, levels: [{ label: 'Low' }, { value: 'deep', label: 'Deep' }] });
+  });
+
+  it('knows a model that does not think, and a server that does not say', () => {
+    expect(thinkingOf({ thinking: { values: [false], default: false } })).toEqual({ can: false, levels: [], usual: '' });
+    // An older Ollama names what a model can do, not how much it thinks.
+    expect(thinkingOf({ capabilities: ['completion', 'tools'] })).toEqual({ can: false, levels: [], usual: '' });
+    expect(thinkingOf({ capabilities: ['completion', 'thinking'] })).toEqual({ can: true, levels: USUAL_LEVELS, usual: '' });
+    expect(thinkingOf({})).toBeNull();
+    expect(thinkingOf(null)).toBeNull();
+  });
+
+  it('asks the server, and offers the usual amounts when it does not answer', async () => {
+    let asked: { address: string; body: unknown } | undefined;
+    const ollama = (async (address: string, init: RequestInit) => {
+      asked = { address, body: JSON.parse(init.body as string) };
+      return Response.json({ capabilities: ['thinking'], thinking: { values: [false, 'low', 'medium'], default: 'medium' } });
+    }) as typeof fetch;
+    expect(await detectThinking(MODEL, ollama)).toMatchObject({ can: true, usual: 'Medium', levels: [{ value: 'none' }, { value: 'low' }, { value: 'medium' }] });
+    expect(asked).toEqual({ address: 'http://localhost:11434/api/show', body: { model: 'test' } });
+
+    const other = (async () => new Response('', { status: 404 })) as unknown as typeof fetch;
+    expect(await detectThinking(MODEL, other)).toEqual(UNKNOWN_THINKING);
+    const down = (async () => {
+      throw new TypeError('NetworkError');
+    }) as unknown as typeof fetch;
+    expect(await detectThinking(MODEL, down)).toEqual(UNKNOWN_THINKING);
+  });
+
+  it('sends the amount the OpenAI way, and only when one is chosen', async () => {
+    const sent: Record<string, unknown>[] = [];
+    const fetcher = (async (_address: string, init: RequestInit) => {
+      sent.push(JSON.parse(init.body as string));
+      return streamed([delta({ reasoning: 'Hm.' }), delta({ content: 'Hi.' }, 'stop')]);
+    }) as typeof fetch;
+    const reply = await chat(MODEL, { messages: [{ role: 'user', content: 'hi' }], tools: null, effort: 'low' }, {}, undefined, fetcher);
+    expect(reply).toMatchObject({ text: 'Hi.', thinking: 'Hm.' });
+    await chat(MODEL, { messages: [{ role: 'user', content: 'hi' }], tools: null }, {}, undefined, fetcher);
+    await chat(MODEL, { messages: [{ role: 'user', content: 'hi' }], tools: null, effort: '' }, {}, undefined, fetcher);
+    expect(sent[0]!.reasoning_effort).toBe('low');
+    expect(sent[1]).not.toHaveProperty('reasoning_effort');
+    expect(sent[2]).not.toHaveProperty('reasoning_effort');
+  });
+
+  it('tells a server that will not take the amount from other errors', () => {
+    const error = (status: number, body: string) => problemOf(status, body, 'http://localhost:1234');
+    expect(refusesThinking(error(400, '{"error":{"message":"Unrecognized request argument supplied: reasoning_effort"}}'))).toBe(true);
+    expect(refusesThinking(error(400, '{"error":"\\"gemma3\\" does not support thinking"}'))).toBe(true);
+    expect(refusesThinking(error(500, 'boom'))).toBe(false);
+    expect(refusesThinking(error(400, '{"error":{"message":"gemma3 does not support tools"}}'))).toBe(false);
+    expect(refusesThinking(new Error('thinking'))).toBe(false);
   });
 });

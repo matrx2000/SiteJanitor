@@ -1,3 +1,5 @@
+import type { PageEdit } from './page-edit';
+
 /** One extracted item, as shown in the results list. */
 export interface Row {
   /** Index of the element in the page's last scan. Used to highlight it. */
@@ -69,6 +71,10 @@ export interface PageInfo {
   title: string;
   /** How many elements have been erased from the page so far. */
   erased: number;
+  /** How many edits to the page's HTML can still be taken back. */
+  edits?: number;
+  /** True once the page's JavaScript has been stopped. */
+  scriptsOff?: boolean;
 }
 
 /**
@@ -141,7 +147,13 @@ export type ToPage =
   | { type: 'html'; selector: string; index: number; budget: number }
   | { type: 'findText'; text: string; limit: number }
   // …and erasing by selector instead of by click.
-  | { type: 'eraseSelector'; selector: string };
+  | { type: 'eraseSelector'; selector: string }
+  // Changing the page itself (see lib/page-edit.ts): its scripts, its HTML.
+  | { type: 'scripts'; limit: number }
+  | { type: 'scriptCode'; number: number; from: number; budget: number }
+  | { type: 'editPage'; edit: PageEdit }
+  | { type: 'undoEdit'; all?: boolean }
+  | { type: 'stopScripts' };
 
 /** Messages the page sends to the side panel. */
 export type FromPage =
@@ -150,7 +162,9 @@ export type FromPage =
   | { type: 'pickedField'; pick: FieldPick }
   | { type: 'recorded'; step: LoginStep }
   | { type: 'pickCancelled' }
-  | { type: 'erased'; count: number };
+  | { type: 'erased'; count: number }
+  /** The page was edited, or an edit was taken back: how many edits can still be taken back. */
+  | { type: 'edited'; edits: number };
 
 // ── Publishing to a SiteJanitor server ─────────────────────────────────────
 

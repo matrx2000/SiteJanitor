@@ -1855,3 +1855,226 @@ textarea:focus {
 .chat-meter.high span {
   background: var(--danger);
 }
+
+/* The model's line: its name gives way first, then comes how much it thinks, and the meter at the end. */
+.chat-meta .chat-model {
+  margin-right: 0;
+}
+
+/* How much the model thinks: a choice that looks like the links beside it. */
+.chat-think {
+  flex: none;
+  width: auto;
+  max-width: 100%;
+  padding: 0;
+  margin-right: auto;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+}
+
+select.chat-think:hover {
+  color: var(--text);
+}
+
+select.chat-think option {
+  color: var(--text);
+  background: var(--card);
+}
+
+.chat-think.off {
+  cursor: default;
+  opacity: 0.7;
+}
+
+/* What the model thought: a part of the conversation that opens and closes. */
+.chat-thought {
+  align-self: stretch;
+  max-width: 100%;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.chat-thought summary {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  cursor: pointer;
+  list-style: none;
+}
+
+.chat-thought summary::-webkit-details-marker {
+  display: none;
+}
+
+.chat-thought-toggle {
+  margin-left: auto;
+  color: var(--accent);
+}
+
+.chat-thought summary:hover .chat-thought-toggle {
+  text-decoration: underline;
+}
+
+/* A window of its own, so that long thinking does not push the conversation away. */
+.chat-thought-text {
+  max-height: 132px;
+  padding: 6px 9px;
+  margin-top: 5px;
+  overflow: auto;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-left: 2px solid var(--line);
+}
+
+.chat-thought.live .chat-thought-text {
+  border-left-color: var(--accent);
+}
+
+/* A note in the conversation: a lesson the user is asked about, or one that was kept. */
+.chat-memory {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+  max-width: 100%;
+  padding: 8px 10px;
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+
+.chat-memory.asking {
+  border-color: var(--accent);
+}
+
+.chat-memory.gone blockquote {
+  text-decoration: line-through;
+}
+
+.chat-memory p {
+  margin: 0;
+}
+
+.chat-memory p > .icon {
+  margin-right: 3px;
+  vertical-align: -2px;
+  color: var(--accent);
+}
+
+.chat-memory strong {
+  color: var(--text);
+}
+
+.chat-memory blockquote {
+  margin: 0;
+  padding-left: 8px;
+  font-size: 13px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+  border-left: 2px solid var(--accent);
+}
+
+.chat-memory details {
+  max-width: 100%;
+}
+
+.chat-memory summary {
+  cursor: pointer;
+}
+
+.chat-memory details p {
+  margin-top: 5px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* The list of notes under "Memory". */
+.notes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.notes li {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  padding: 6px 4px 6px 9px;
+  background: var(--field);
+  border-radius: 7px;
+}
+
+.notes li > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.notes small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* A note for another site than the one that is open: not told to the assistant right now. */
+.notes li.elsewhere > div > span {
+  color: var(--muted);
+}
+
+/* ── Clean page: stopping the page's JavaScript ────────────────────────── */
+
+.erase-status + .erase-status {
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+/* ── The assistant asks before it runs code on the page ────────────────── */
+
+.run-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px;
+  background: var(--amber-soft);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.run-ask > p:first-child {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+.run-ask .run-why {
+  overflow-wrap: anywhere;
+}
+
+.run-ask pre {
+  max-height: 220px;
+  padding: 7px 9px;
+  margin: 0;
+  overflow: auto;
+  font: 11px/1.45 ui-monospace, Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.run-ask .form-buttons {
+  flex-wrap: wrap;
+}

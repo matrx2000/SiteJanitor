@@ -3,6 +3,7 @@ import { flatten } from './extract';
 import { compilePattern } from './filter';
 import { clip, type HtmlOf, type Outline, type Probe, type SelectionReport, type TextHits } from './inspect';
 import type { ToolSpec } from './llm';
+import { PAGE_TOOLS, type PageHands, runPageTool } from './page-tools';
 import { FIELD_NAME, MAX_FIELDS, RESERVED_FIELD_NAMES } from './selector';
 import type { Field, FilterOptions, Take } from './types';
 
@@ -17,7 +18,7 @@ import type { Field, FilterOptions, Take } from './types';
  */
 
 /** What the tools need from the panel. A page answer of null means the page cannot be reached. */
-export interface Panel {
+export interface Panel extends PageHands {
   view(): PanelView;
   /** The current selection as the page sees it; null when nothing is selected or the page is out of reach. */
   inspect(budget: number): Promise<SelectionReport | null>;
@@ -41,6 +42,12 @@ export interface Outcome {
   /** One line for the user: what was done. */
   short: string;
   failed: boolean;
+  /**
+   * The tool ran, but did not get there: a selector that matches nothing, a
+   * change that leaves a problem behind. Counted with the failures when the
+   * assistant looks back at what it took to get something right.
+   */
+  missed?: boolean;
 }
 
 const TAKES: Take[] = ['text', 'link', 'image', 'attr', 'html'];
@@ -164,6 +171,8 @@ export const TOOLS: ToolSpec[] = [
     description: 'Bring back what was last erased from the page, or everything that was erased.',
     parameters: { type: 'object', properties: { all: { type: 'boolean', description: 'Bring back everything. Default false.' } } },
   },
+  // Changing the page itself, its HTML and its JavaScript: see page-tools.ts.
+  ...PAGE_TOOLS,
 ];
 
 // ── Describing the panel ───────────────────────────────────────────────────
@@ -183,12 +192,13 @@ function describeField(field: Field): string {
   return `${field.name}: ${what} of ${where}${field.pattern ? `, only the part /${field.pattern}/` : ''}`;
 }
 
+const shortened = (values: Record<string, string>, max = 140) => Object.fromEntries(Object.entries(values).map(([name, value]) => [name, clip(value, max)]));
+
 /** A row as it is exported, with long values shortened. */
 function rowLine(view: PanelView, at: number): string {
   const row = view.kept[at];
   if (!row) return '';
-  const short = Object.fromEntries(Object.entries(flatten(row)).map(([name, value]) => [name, clip(value, 140)]));
-  return `${at + 1}. ${JSON.stringify(short)}`;
+  return `${at + 1}. ${JSON.stringify(shortened(flatten(row)))}`;
 }
 
 export interface DescribeOptions {
@@ -335,6 +345,11 @@ export async function panelState(panel: Panel, budget: number, html = true): Pro
 export async function runTool(panel: Panel, name: string, args: Args, budget = 4000): Promise<Outcome> {
   /** The panel after a change, as the model should see it. */
   const state = (html: boolean) => panelState(panel, budget, html);
+  /** The answer to a change of the setup: the panel as it is now. It missed when that leaves a problem. */
+  const changed = async (short: string, html: boolean, more = ''): Promise<Outcome> => {
+    const now = await state(html);
+    return { ...ok(short, `Done. The panel now:\n${now}${more}`), ...(/^- PROBLEM: /m.test(now) ? { missed: true } : {}) };
+  };
 
   switch (name) {
     case 'look_at_selection':
@@ -382,10 +397,13 @@ export async function runTool(panel: Panel, name: string, args: Args, budget = 4
         );
       }
       if (!found.total) {
-        return ok(
-          `Looked for “${clip(wanted, 30)}”: not on the page`,
-          `"${wanted}" is not in the page's text. find_on_page looks for words written on the page, not for a description: for a part of the page (a banner, a sidebar, a cookie bar) see the blocks in page_overview. Text may also be written differently (try a shorter piece), be inside a picture, or only appear after scrolling or clicking.`,
-        );
+        return {
+          ...ok(
+            `Looked for “${clip(wanted, 30)}”: not on the page`,
+            `"${wanted}" is not in the page's text. find_on_page looks for words written on the page, not for a description: for a part of the page (a banner, a sidebar, a cookie bar) see the blocks in page_overview. Text may also be written differently (try a shorter piece), be inside a picture, or only appear after scrolling or clicking.`,
+          ),
+          missed: true,
+        };
       }
       const lines = [`"${wanted}" is in ${plural(found.total, 'place')}${found.total > found.hits.length ? ` (the first ${found.hits.length} are shown)` : ''}:`];
       found.hits.forEach((hit, at) => {
@@ -411,7 +429,10 @@ export async function runTool(panel: Panel, name: string, args: Args, budget = 4
       const lines = [`\`${selector}\` matches ${plural(probe.count, 'element')}.`];
       if (probe.nested) lines.push(`${probe.nested} of them sit inside another match: as a selection, the same content would show up in several rows.`);
       if (probe.count) lines.push('The first ones:', ...sampleLines(probe));
-      return ok(`Tested \`${clip(selector, 40)}\`: ${plural(probe.count, 'match', 'matches')}`, clip(lines.join('\n'), budget));
+      return {
+        ...ok(`Tested \`${clip(selector, 40)}\`: ${plural(probe.count, 'match', 'matches')}`, clip(lines.join('\n'), budget)),
+        ...(probe.count ? {} : { missed: true }),
+      };
     }
 
     case 'get_html': {
@@ -435,7 +456,7 @@ export async function runTool(panel: Panel, name: string, args: Args, budget = 4
       if ('error' in probe) return badSelector(selector);
       if (!probe.count) return fail(`\`${selector}\` matches nothing on this page. The selection was not changed.`, 'Nothing matches');
       await panel.select(selector, flag(args, 'keep_fields', false));
-      return ok(`Selected ${plural(probe.count, 'item')} with \`${clip(selector, 40)}\``, `Done. The panel now:\n${await state(true)}`);
+      return changed(`Selected ${plural(probe.count, 'item')} with \`${clip(selector, 40)}\``, true);
     }
 
     case 'set_fields': {
@@ -457,7 +478,7 @@ export async function runTool(panel: Panel, name: string, args: Args, budget = 4
       }
       await panel.setFields(fields);
       const names = fields.map((field) => field.name).join(', ');
-      return ok(fields.length ? `Set ${plural(fields.length, 'field')}: ${names}` : 'Removed all fields', `Done. The panel now:\n${await state(false)}`);
+      return changed(fields.length ? `Set ${plural(fields.length, 'field')}: ${names}` : 'Removed all fields', false);
     }
 
     case 'set_filter': {
@@ -485,7 +506,7 @@ export async function runTool(panel: Panel, name: string, args: Args, budget = 4
             .map((row) => `- ${JSON.stringify(clip([row.text, ...Object.values(row.fields ?? {})].join(' | '), 140))}`)
             .join('\n')}\nCheck that every row removed should go, and every row left should stay.`
         : '';
-      return ok(`Tidied: ${plural(view.kept.length, 'row')} left of ${view.rows.length}`, `Done. The panel now:\n${await state(false)}${removed}`);
+      return changed(`Tidied: ${plural(view.kept.length, 'row')} left of ${view.rows.length}`, false, removed);
     }
 
     case 'get_rows': {
@@ -542,7 +563,10 @@ export async function runTool(panel: Panel, name: string, args: Args, budget = 4
       return ok(all ? 'Brought back everything erased' : 'Brought back the last erase', `Done. ${plural(panel.view().erased, 'element')} still erased.`);
     }
 
-    default:
+    default: {
+      const done = await runPageTool(panel, name, args, budget);
+      if (done) return done;
       return fail(`There is no tool called "${name}". The tools are: ${TOOLS.map((tool) => tool.name).join(', ')}.`, `Unknown tool ${name}`);
+    }
   }
 }

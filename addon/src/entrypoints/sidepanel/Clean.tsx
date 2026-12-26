@@ -23,7 +23,8 @@ interface Props {
 
 export function Clean({ s, options, setOptions, notify }: Props) {
   const [sizes, setSizes] = useState<SizeReport | null>(null);
-  const { tabId, erased } = s;
+  const { tabId, erased, edits, scriptsOff } = s;
+  const [stopping, setStopping] = useState(false);
   const pageUrl = s.page?.url;
   const erasing = s.picking === 'erase';
 
@@ -40,7 +41,16 @@ export function Clean({ s, options, setOptions, notify }: Props) {
       stale = true;
       clearTimeout(timer);
     };
-  }, [tabId, options, erased, pageUrl]);
+  }, [tabId, options, erased, edits, scriptsOff, pageUrl]);
+
+  const stopScripts = async () => {
+    setStopping(true);
+    try {
+      notify((await s.stopScripts()) ? 'Stopped the JavaScript of this page' : 'The page could not be reached');
+    } finally {
+      setStopping(false);
+    }
+  };
 
   const html = async () => {
     if (tabId === null) throw new Error('No page');
@@ -98,7 +108,38 @@ export function Clean({ s, options, setOptions, notify }: Props) {
               Undo all
             </button>
           </div>
+          {edits > 0 && (
+            <div className="erase-status">
+              <span>
+                {edits} {edits === 1 ? 'edit' : 'edits'} by the assistant
+              </span>
+              <button className="btn small" onClick={() => void s.undoEdit()}>
+                <Icon name="undo" size={13} /> Undo
+              </button>
+              <button className="btn small" onClick={() => void s.undoEdit(true)}>
+                Undo all
+              </button>
+            </div>
+          )}
           <p className="hint">Only your view of the page changes. Reloading it brings everything back.</p>
+        </section>
+
+        <section className="card">
+          <h2>
+            <Icon name="code" /> Stop the page&apos;s JavaScript
+          </h2>
+          {scriptsOff ? (
+            <p className="outcome good">The JavaScript of this page is stopped. Reload the page to bring it back.</p>
+          ) : (
+            <button className="btn" disabled={stopping} onClick={() => void stopScripts()}>
+              <Icon name="stop" filled /> Stop JavaScript on this page
+            </button>
+          )}
+          <p className="hint">
+            For pop-ups that keep coming back, blocked right-click or copying, and pages that refresh or move by
+            themselves. The page&apos;s timers are cancelled, clicks and keys no longer reach its code, and the code
+            written into its HTML is taken out. Buttons and menus that are made with JavaScript stop working too.
+          </p>
         </section>
 
         <section className="card">

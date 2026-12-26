@@ -2,6 +2,7 @@
 addon/node_modules/
 addon/builds/
 addon/.wxt/
+addon/.sbom-build/
 *.zip
 
 # server
