@@ -121,7 +121,7 @@ const NOT_CONTENT =
 /** The top and bottom of a page, unless they belong to an article. */
 const FRAME = 'header, footer';
 
-const BLOCKS = new Set([
+export const BLOCKS = new Set([
   'address', 'article', 'blockquote', 'dd', 'details', 'div', 'dl', 'dt', 'figcaption', 'figure', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'li', 'main', 'ol', 'p', 'pre',
   'section', 'summary', 'table', 'tbody', 'thead', 'tfoot', 'tr', 'ul',
 ]);

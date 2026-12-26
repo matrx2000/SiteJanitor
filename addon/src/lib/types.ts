@@ -1,4 +1,6 @@
+import type { ElementList } from './element-ids';
 import type { PageEdit } from './page-edit';
+import type { Slice } from './page-markdown';
 import type { Clickable, Direction, Target, Viewport } from './pointer';
 
 /** One extracted item, as shown in the results list. */
@@ -171,7 +173,35 @@ export type ToPage =
   | { type: 'after' }
   | { type: 'hidePointer' }
   /** The results on a page of search results (see lib/web.ts). */
-  | { type: 'searchResults'; limit: number };
+  | { type: 'searchResults'; limit: number }
+  // For OpenCode mode (see lib/opencode.ts): asked by the background script, not by the side panel.
+  /** Whether the page is a search engine's check for robots instead of results. */
+  | { type: 'turnedAway' }
+  /** The page as Markdown, a piece at a time (see lib/page-markdown.ts). */
+  | { type: 'readPage'; offset: number; budget: number; query: string }
+  /** What can be clicked in the window, each with a short name (see lib/element-ids.ts). */
+  | { type: 'listElements'; limit: number }
+  /** Move the cursor to the element with this name, as 'aim' does to a place. */
+  | { type: 'aimElement'; id: string; ring?: boolean }
+  /** What a selector matches, as rows, without making it the panel's selection. */
+  | { type: 'extract'; selector: string; fields: Field[]; from: number; limit: number };
+
+/** A piece of the page's text, for OpenCode mode. */
+export interface PageRead extends Slice {
+  url: string;
+  title: string;
+  /** The page is a check for robots and little else. */
+  challenge: boolean;
+}
+
+/** What can be clicked in the window, for OpenCode mode. */
+export interface PageElements extends ElementList {
+  url: string;
+  title: string;
+}
+
+/** What a selector matches, as rows. `total`: how many elements it matches in all. */
+export type Extracted = { total: number; rows: Record<string, string>[] } | { error: 'bad-selector' | 'bad-field' };
 
 /** What the page says it did after the assistant acted on it. */
 export interface AfterAction {

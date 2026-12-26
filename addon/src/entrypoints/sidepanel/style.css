@@ -1239,6 +1239,62 @@ kbd {
   font: 12px ui-monospace, Consolas, monospace;
 }
 
+/* OpenCode mode: the port (short) and the token (the rest of the line), each under its name. */
+.opencode-fields {
+  display: grid;
+  grid-template-columns: 84px 1fr;
+  gap: 8px;
+}
+
+.opencode-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.opencode-fields input {
+  width: 100%;
+  font: 12px ui-monospace, Consolas, monospace;
+}
+
+.opencode-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* What the connection is doing, with a dot in its colour. */
+.opencode-status {
+  display: flex;
+  gap: 7px;
+  align-items: baseline;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.opencode-status .dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  background: var(--faint);
+  border-radius: 50%;
+}
+
+.opencode-status.good .dot {
+  background: var(--accent);
+}
+
+.opencode-status.bad {
+  color: var(--danger);
+}
+
+.opencode-status.bad .dot {
+  background: var(--danger);
+}
+
 /* The slider, the number it stands at, and below them what its two ends mean. */
 .temperature {
   display: grid;

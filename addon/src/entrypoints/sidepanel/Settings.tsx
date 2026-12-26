@@ -14,6 +14,7 @@ import {
 } from '@/lib/permissions';
 import type { AssistantState } from './chat';
 import { Icon } from './Icon';
+import { OpenCodeCard } from './OpenCode';
 import { savePermissions, usePermissions } from './permissions';
 import { saveSearch, useSearch } from './search';
 
@@ -30,8 +31,8 @@ interface Props {
 
 /**
  * Settings: what the assistant may do without asking, one thing at a time or all at once (YOLO),
- * the search engine it uses, how long it works on one message, the model's temperature, and which pages SiteJanitor may see.
- * Everything here can be taken back.
+ * the search engine it uses, how long it works on one message, the model's temperature, which pages SiteJanitor may see,
+ * and OpenCode mode (OpenCode.tsx). Everything here can be taken back.
  */
 export function Settings({ a, allSites, setAccess }: Props) {
   const model = a.settings;
@@ -88,7 +89,8 @@ export function Settings({ a, allSites, setAccess }: Props) {
               </strong>{' '}
               A web page, a picture or a search result can hold text written to talk a model into things. With the question
               switched off, nothing stands between that and what the assistant does. Use it on sites you trust, and keep an eye
-              on the conversation; <em>Stop</em> ends what it is doing.
+              on the conversation; <em>Stop</em> ends what it is doing. The assistant works from this computer and under your
+              IP address: what it does there, to other people&apos;s property and rights included, is yours to answer for.
             </p>
             <button className="btn" onClick={() => savePermissions({ ...ASK_EVERYTHING })}>
               <Icon name="undo" /> Ask about everything again
@@ -285,6 +287,8 @@ export function Settings({ a, allSites, setAccess }: Props) {
         </button>
         <p className="hint">The same choice as behind the shield icon at the top of the panel.</p>
       </section>
+
+      <OpenCodeCard allSites={allSites} setAccess={setAccess} />
     </div>
   );
 }

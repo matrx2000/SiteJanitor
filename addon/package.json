@@ -2,6 +2,7 @@
   "name": "sitejanitor",
   "description": "Pull clean data out of messy web pages: pick, filter, tidy, export.",
   "author": "Rene Radojčić <rene.radojcic@atristech.com>",
+  "license": "MIT",
   "private": true,
   "version": "0.1.0",
   "type": "module",

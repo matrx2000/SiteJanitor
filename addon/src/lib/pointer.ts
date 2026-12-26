@@ -103,7 +103,7 @@ const NOT_TYPED = new Set(['checkbox', 'radio', 'file', 'submit', 'button', 'ima
 /** What a field takes. `tick`: a tick box or a choice of one; `choice`: a drop-down list; `rich`: text edited in the page itself. */
 export type FieldKind = 'text' | 'password' | 'tick' | 'choice' | 'file' | 'rich';
 
-function fieldKind(el: Element): FieldKind | undefined {
+export function fieldKind(el: Element): FieldKind | undefined {
   const tag = el.localName;
   if (tag === 'textarea') return 'text';
   if (tag === 'select') return 'choice';
@@ -232,6 +232,44 @@ function reportOf(target: Element, point: Point): Pick<Aim, 'actor' | 'report'> 
   };
 }
 
+/**
+ * Aim at one element of the page, bringing it into the window when it is not.
+ * `count`: how many elements the selector that named it matches, when one did.
+ */
+export function aimElement(eyes: Eyes, el: Element, count = 1): Aim | { error: AimProblem; detail?: string } {
+  let box = eyes.box(el);
+  if (!box) return { error: 'hidden', detail: String(count) };
+
+  let view = eyes.view();
+  const centre = (b: Box): Point => ({ x: b.left + b.width / 2, y: b.top + b.height / 2 });
+  const shown = (p: Point) => p.x >= 0 && p.y >= 0 && p.x < view.width && p.y < view.height;
+  let scrolled = false;
+  if (!shown(centre(box))) {
+    el.scrollIntoView?.({ block: 'center', inline: 'center', behavior: 'instant' });
+    box = eyes.box(el) ?? box;
+    view = eyes.view();
+    scrolled = true;
+  }
+  const middle = centre(box);
+  const point = { x: within(middle.x, 1, Math.max(1, view.width - 2)), y: within(middle.y, 1, Math.max(1, view.height - 2)) };
+  const top = eyes.at(point.x, point.y);
+  const inside = top !== null && el.contains(top);
+  const target = inside ? top : el;
+  const { actor, report } = reportOf(target, point);
+  return {
+    target,
+    actor,
+    meant: el,
+    point,
+    report: {
+      ...report,
+      ...(count > 1 ? { count } : {}),
+      ...(top && !inside && !top.contains(el) && !ours(top) ? { covered: describeElement(top) } : {}),
+      ...(scrolled ? { scrolled: true } : {}),
+    },
+  };
+}
+
 /** Find what a target means on the page as it is now, bringing it into the window when it is not. */
 export function aim(doc: Document, eyes: Eyes, at: Target): Aim | { error: AimProblem; detail?: string } {
   if ('selector' in at) {
@@ -244,37 +282,7 @@ export function aim(doc: Document, eyes: Eyes, at: Target): Aim | { error: AimPr
     if (!found.length) return { error: 'none' };
     const el = at.number ? found[at.number - 1] : found.find((one) => eyes.box(one));
     if (!el) return at.number ? { error: 'none', detail: String(found.length) } : { error: 'hidden', detail: String(found.length) };
-    let box = eyes.box(el);
-    if (!box) return { error: 'hidden', detail: String(found.length) };
-
-    let view = eyes.view();
-    const centre = (b: Box): Point => ({ x: b.left + b.width / 2, y: b.top + b.height / 2 });
-    const shown = (p: Point) => p.x >= 0 && p.y >= 0 && p.x < view.width && p.y < view.height;
-    let scrolled = false;
-    if (!shown(centre(box))) {
-      el.scrollIntoView?.({ block: 'center', inline: 'center', behavior: 'instant' });
-      box = eyes.box(el) ?? box;
-      view = eyes.view();
-      scrolled = true;
-    }
-    const middle = centre(box);
-    const point = { x: within(middle.x, 1, Math.max(1, view.width - 2)), y: within(middle.y, 1, Math.max(1, view.height - 2)) };
-    const top = eyes.at(point.x, point.y);
-    const inside = top !== null && el.contains(top);
-    const target = inside ? top : el;
-    const { actor, report } = reportOf(target, point);
-    return {
-      target,
-      actor,
-      meant: el,
-      point,
-      report: {
-        ...report,
-        ...(found.length > 1 ? { count: found.length } : {}),
-        ...(top && !inside && !top.contains(el) && !ours(top) ? { covered: describeElement(top) } : {}),
-        ...(scrolled ? { scrolled: true } : {}),
-      },
-    };
+    return aimElement(eyes, el, found.length);
   }
 
   const view = eyes.view();
@@ -301,10 +309,9 @@ const MAX_LOOKED_AT = 4000;
 
 /**
  * The links, buttons and fields that are in the window right now and not
- * covered by something else, in reading order: for a model, the exact places
- * to click, which it cannot always read off a picture.
+ * covered by something else, in reading order, each with its middle in the window.
  */
-export function clickables(doc: Document, eyes: Eyes, limit: number): { list: Clickable[]; more: number } {
+export function clickableElements(doc: Document, eyes: Eyes): { el: Element; x: number; y: number }[] {
   const view = eyes.view();
   const found: { el: Element; x: number; y: number }[] = [];
   for (const el of Array.from(doc.querySelectorAll(CLICKABLE)).slice(0, MAX_LOOKED_AT)) {
@@ -326,6 +333,15 @@ export function clickables(doc: Document, eyes: Eyes, limit: number): { list: Cl
     if (kept.some((before) => before.el.contains(one.el) || one.el.contains(before.el))) continue;
     kept.push(one);
   }
+  return kept;
+}
+
+/**
+ * The same as a list for a model: the exact places to click, which it cannot
+ * always read off a picture.
+ */
+export function clickables(doc: Document, eyes: Eyes, limit: number): { list: Clickable[]; more: number } {
+  const kept = clickableElements(doc, eyes);
   return {
     list: kept.slice(0, limit).map(({ el, x, y }) => ({ x, y, what: describeElement(el) })),
     more: Math.max(0, kept.length - limit),

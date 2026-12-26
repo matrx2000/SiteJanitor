@@ -1,11 +1,14 @@
 import { browser, defineContentScript } from '#imports';
 import { byteLength, cleanHtml, OWN_UI } from '@/lib/clean';
-import { elementToRow, fieldValue } from '@/lib/extract';
+import { elementBook } from '@/lib/element-ids';
+import { elementToRow, extractRows, fieldValue } from '@/lib/extract';
 import { findText, htmlOf, outline, probe, selectionReport } from '@/lib/inspect';
 import { applyEdit, listScripts, PAGE_EVENTS, scriptCode, stripHandlers } from '@/lib/page-edit';
+import { challenged, pageMarkdown, slicePage } from '@/lib/page-markdown';
 import {
   type Aim,
   aim,
+  aimElement,
   clickables,
   cursorStyle,
   eyesOf,
@@ -21,16 +24,19 @@ import {
   typeInto,
 } from '@/lib/pointer';
 import { chosen, relativeSelector, similarSelectors, suggestFieldName, uniqueSelector } from '@/lib/selector';
-import { searchResults } from '@/lib/web';
+import { searchResults, turnedAway } from '@/lib/web';
 import type {
   AfterAction,
+  Extracted,
   Field,
   FieldPick,
   FromPage,
   Ladder,
   LoginStep,
   Look,
+  PageElements,
   PageInfo,
+  PageRead,
   PickMode,
   ScanResult,
   SizeReport,
@@ -556,14 +562,17 @@ function start() {
     setTimeout(() => dot.remove(), 600);
   }
 
-  /** Move the cursor to what is meant, and tell the page that the mouse is over it. */
-  async function aimAt(at: Target, withRing: boolean) {
+  /** The short names of what can be clicked, for OpenCode mode (lib/element-ids.ts). They hold for this page only. */
+  const book = elementBook(document, eyes);
+
+  /** Move the cursor to what is meant (a place, or one element), and tell the page that the mouse is over it. */
+  async function aimAt(at: Target | Element, withRing: boolean) {
     if (mode) {
       // The assistant's mouse and yours picking on the page do not go together.
       stopPick();
       notify({ type: 'pickCancelled' });
     }
-    const found = aim(document, eyes, at);
+    const found = at instanceof Element ? aimElement(eyes, at) : aim(document, eyes, at);
     if ('error' in found) {
       aimed = null;
       return found;
@@ -712,6 +721,34 @@ function start() {
         return true;
       case 'searchResults':
         return searchResults(document, message.limit);
+      case 'turnedAway':
+        return turnedAway(document);
+      case 'readPage': {
+        const page = pageMarkdown(document);
+        return {
+          url: location.href,
+          title: page.title,
+          challenge: challenged(document, page.text),
+          ...slicePage(page.text, message.offset, message.budget, message.query),
+        } satisfies PageRead;
+      }
+      case 'listElements':
+        return { url: location.href, title: document.title, ...book.list(message.limit) } satisfies PageElements;
+      case 'aimElement': {
+        const el = book.find(message.id);
+        // A name that no longer holds is turned down: never tried on what sits there now.
+        if (!(el instanceof Element)) return { error: 'stale', detail: el.stale };
+        return aimAt(el, message.ring === true);
+      }
+      case 'extract': {
+        const found = message.selector ? query(message.selector) : [document.documentElement];
+        if (!found) return { error: 'bad-selector' } satisfies Extracted;
+        try {
+          return { total: found.length, rows: extractRows(found, message.fields, message.from, message.limit) } satisfies Extracted;
+        } catch {
+          return { error: 'bad-field' } satisfies Extracted; // a field's selector or pattern is not valid
+        }
+      }
     }
   }
 

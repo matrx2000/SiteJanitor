@@ -36,6 +36,10 @@ export function About() {
               {AUTHOR.name}, <a href={`mailto:${AUTHOR.email}`}>{AUTHOR.email}</a>
             </td>
           </tr>
+          <tr>
+            <th>Licence</th>
+            <td>MIT: free to use, copy, change and pass on, without any warranty. The text is in the file LICENSE of the source code.</td>
+          </tr>
         </tbody>
       </table>
 

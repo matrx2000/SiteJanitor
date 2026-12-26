@@ -1,17 +1,21 @@
 import { browser, defineBackground } from '#imports';
 import type { Activated } from '@/lib/types';
 import { runDownloadQueue } from './downloads';
+import { runOpenCode } from './opencode';
 
 /**
- * The background script has two jobs. When you click the toolbar button, it
- * opens the side panel. And it runs the download queue (see ./downloads), so
- * a list of files keeps downloading while the panel is closed.
+ * The background script has three jobs. When you click the toolbar button, it
+ * opens the side panel. It runs the download queue (see ./downloads), so
+ * a list of files keeps downloading while the panel is closed. And, only when
+ * OpenCode mode is switched on in the Settings, it keeps the line to OpenCode
+ * and carries out what comes over it (see ./opencode).
  *
  * The click is also what unlocks the current page for SiteJanitor
  * (the "activeTab" permission). No click, no access.
  */
 export default defineBackground(() => {
   runDownloadQueue();
+  runOpenCode();
 
   browser.action.onClicked.addListener((tab) => {
     // Must run directly inside the click handler, or the browser refuses.

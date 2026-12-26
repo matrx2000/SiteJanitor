@@ -322,7 +322,7 @@ function sampleLines(probe: Extract<Probe, { count: number }>): string[] {
 }
 
 /** A field as the model gave it, checked. Returns the problem as text instead when there is one. */
-function readField(raw: unknown, at: number, taken: Set<string>): Field | string {
+export function readField(raw: unknown, at: number, taken: Set<string>): Field | string {
   if (!raw || typeof raw !== 'object') return `Field ${at + 1} is not an object.`;
   const given = raw as Args;
   const name = text(given, 'name').toLowerCase();

@@ -1085,6 +1085,18 @@ https://shop.example/p/2`}</Code>
             asking has no such click, so it can read the new page only when you chose <Ui>On every site, automatically</Ui>.
           </p>
           <p>
+            <b>OpenCode mode</b>, at the foot of the same tab, is for those who code with OpenCode: it lets the model
+            that runs there use this browser. SiteJanitor then connects to OpenCode on this computer (and to nothing
+            else) and carries out what it is sent: searching, opening and reading pages, clicking, typing, running
+            code, in a window of its own that leaves your other tabs alone. It is off as SiteJanitor comes. Switched
+            on, it needs the port OpenCode listens on and a token both sides hold, and the line below them says whether
+            it is connected. SiteJanitor asks you nothing in this mode: OpenCode does, before a click or code. Use a
+            browser profile without your sign-ins for it. The model works from your computer and under your IP address,
+            so watch what it does: seeing that it does no damage and infringes nobody&apos;s rights or property,
+            intellectual property included, is up to you. The same holds for the assistant when you let it work without
+            asking.
+          </p>
+          <p>
             <b>Search engine</b>, on the same tab, is where the assistant&apos;s searches and its research go:{' '}
             <Ui>DuckDuckGo</Ui> (as it comes), <Ui>Bing</Ui>, or <Ui>Another one</Ui> by its address, with{' '}
             <code>%s</code> where the search words go (<code>https://searx.example.org/search?q=%s</code>; for a SearXNG

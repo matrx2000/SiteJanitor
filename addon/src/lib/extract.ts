@@ -90,6 +90,20 @@ export function elementToRow(el: Element, id: number, fields: Field[] = []): Row
   return { id, text, url, image, key, fields: values };
 }
 
+/**
+ * Rows for whoever asks for them by selector (OpenCode mode), `limit` of them
+ * from number `from` on. With fields, a row is its fields; without, it is
+ * the item's text, with its link and its picture when it has them.
+ * Throws a SyntaxError when a field's selector or pattern is not valid.
+ */
+export function extractRows(items: Element[], fields: Field[], from: number, limit: number): Record<string, string>[] {
+  return items.slice(from, from + limit).map((item, at) => {
+    if (fields.length) return Object.fromEntries(fields.map((field) => [field.name, fieldValue(item, field)]));
+    const row = elementToRow(item, from + at);
+    return { text: row.text, ...(row.url ? { url: row.url } : {}), ...(row.image ? { image: row.image } : {}) };
+  });
+}
+
 /** A row as it is exported and served: the built-in columns, then the named fields. */
 export function flatten(row: Row): Record<string, string> {
   return { text: row.text, url: row.url, image: row.image, ...row.fields };
