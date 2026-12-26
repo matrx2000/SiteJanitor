@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { browser } from '#imports';
 import { type AgentDeps, type AgentEvent, compactMemory, contextUse, type Memory, newMemory, runTurn, readSteps } from '@/lib/agent';
 import { type Attachment, MAX_FILES, refusal, type Senses, UNKNOWN_SENSES } from '@/lib/attachments';
-import { ceilingOf } from '@/lib/compaction';
+import { ceilingOf, clipMiddle, estimateRequest } from '@/lib/compaction';
 import type { PanelView } from '@/lib/diagnose';
 import { applyFilter } from '@/lib/filter';
 import type { HtmlOf, Outline, Probe, SelectionReport, TextHits } from '@/lib/inspect';
@@ -24,7 +24,9 @@ import {
 import type { ScriptCode, Scripts } from '@/lib/page-edit';
 import { type AimProblem, type AimReport, isKey, type KeyPressed, type Pressed, type Scrolled, type Target, type Typed, type TypeProblem, type Viewport } from '@/lib/pointer';
 import { type Place, type PlaceProblem, type Pointed, REPEATABLE, SCREENSHOT_TOOL, shotSide } from '@/lib/pointer-tools';
-import type { SearchResult } from '@/lib/web';
+import { fetchPage, parseHtml, readableText, ReadError } from '@/lib/reading';
+import { DEPTHS, type DepthName, research as runResearch, ResearchError, type ResearchEvent } from '@/lib/research';
+import { SEARCH, searchResults, type SearchResult } from '@/lib/web';
 import {
   addNote,
   emptyNotebook,
@@ -96,12 +98,16 @@ export async function loadLlm(): Promise<LlmSettings | null> {
 
 /** One line of the conversation as the panel draws it. */
 export type Shown =
-  | { id: number; kind: 'user'; text: string; files?: ShownFile[] }
-  | { id: number; kind: 'assistant'; text: string; live: boolean }
+  /** `research`: the message is a question to research, and this is how deep ("Standard"). */
+  | { id: number; kind: 'user'; text: string; files?: ShownFile[]; research?: string }
+  /** `report`: the text is a research report, and this is the question it answers. */
+  | { id: number; kind: 'assistant'; text: string; live: boolean; report?: string }
   /** What the model reasoned before a reply or a step. `seconds`: how long it took, once it is over. */
   | { id: number; kind: 'thought'; text: string; live: boolean; seconds: number }
   /** `picture`: the screenshot that came with the result, as a data: address. */
   | { id: number; kind: 'tool'; name: string; args: string; short: string; result: string; state: 'running' | 'done' | 'failed'; picture?: string }
+  /** A step of a research: a search that was made, a page that was read. `detail`: what came of it. */
+  | { id: number; kind: 'step'; text: string; detail: string; state: 'running' | 'done' | 'failed' }
   | { id: number; kind: 'note'; text: string; detail?: string }
   /**
    * Something for the assistant's memory. 'asking': a lesson from failed
@@ -119,7 +125,42 @@ export type ShownFile = Pick<Attachment, 'kind' | 'name' | 'seconds' | 'preview'
 
 type Draft = Shown extends infer One ? (One extends Shown ? Omit<One, 'id'> : never) : never;
 
-export type Busy = null | 'waiting' | 'thinking' | 'writing' | 'working' | 'compacting' | 'reflecting';
+export type Busy = null | 'waiting' | 'thinking' | 'writing' | 'working' | 'compacting' | 'reflecting' | 'researching';
+
+/** Searches are spaced this far apart: a search engine turns away what asks too fast. */
+const SEARCH_PAUSE = 900;
+/** A page with less text than this shows nothing without its JavaScript. */
+const LEAST_TEXT = 200;
+/** How many results of a search are looked at. */
+const RESULTS_READ = 10;
+
+const siteIn = (url: string) => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return url;
+  }
+};
+
+/** Run a search, without opening it in a tab. */
+async function searchFor(query: string, signal?: AbortSignal): Promise<SearchResult[]> {
+  const got = await fetchPage(SEARCH.address(query), signal);
+  const doc = parseHtml(got.html, got.url);
+  const results = searchResults(doc, RESULTS_READ);
+  // Asked too often, the search answers with a puzzle for a person to solve in place of results.
+  if (!results.length && doc.querySelector('[class*="anomaly"], [id*="challenge"]')) {
+    throw new ReadError(`${SEARCH.name} is turning searches away for now: too many came from this computer in a short time. Try again in a few minutes`);
+  }
+  return results;
+}
+
+/** Fetch a page and give back what a reader would read on it. */
+async function readPage(url: string, signal?: AbortSignal): Promise<{ url: string; title: string; text: string }> {
+  const got = await fetchPage(url, signal);
+  const { title, text } = readableText(parseHtml(got.html, got.url));
+  if (text.length < LEAST_TEXT) throw new ReadError('it shows next to no text without its JavaScript');
+  return { url: got.url, title, text };
+}
 
 /** The panel's state as the assistant's tools see it. */
 export function viewOf(now: Peek): PanelView {
@@ -326,6 +367,7 @@ function panelFor(session: () => Session, model: ModelFacts): { panel: Panel; fo
 
 /** What went wrong, in words that say what to do about it. */
 export function explain(error: unknown): string {
+  if (error instanceof ResearchError) return error.message;
   if (!(error instanceof LlmError)) return `Something went wrong: ${error instanceof Error ? error.message : 'unknown error'}`;
   switch (error.kind) {
     case 'unreachable':
@@ -348,6 +390,8 @@ export function useAssistant(s: Session) {
   const [settings, setSettings] = useState<LlmSettings | null | undefined>(undefined);
   const [shown, setShown] = useState<Shown[]>([]);
   const [busy, setBusy] = useState<Busy>(null);
+  /** What a research is doing right now, in words. */
+  const [stage, setStage] = useState('');
   /** Tokens the next request takes, and the most it may take. */
   const [use, setUse] = useState<{ used: number; ceiling: number } | null>(null);
   /** The context window the server reports for this model, when it does. */
@@ -642,7 +686,15 @@ export function useAssistant(s: Session) {
         if (at.live) change(at.live, { live: false });
         at.live = 0;
         endThought();
-        setShown((before) => before.map((line) => (line.kind === 'tool' && line.state === 'running' ? { ...line, state: 'failed', short: 'Not finished' } : line)));
+        setShown((before) =>
+          before.map((line) =>
+            line.kind === 'tool' && line.state === 'running'
+              ? { ...line, state: 'failed', short: 'Not finished' }
+              : line.kind === 'step' && line.state === 'running'
+                ? { ...line, state: 'failed', text: `${line.text.replace(/…$/, '')}: not finished` }
+                : line,
+          ),
+        );
         if (error instanceof LlmError && error.kind === 'stopped') add({ kind: 'note', text: 'Stopped.' });
         else add({ kind: 'error', text: explain(error) });
       } finally {
@@ -726,6 +778,142 @@ export function useAssistant(s: Session) {
       );
     },
     [add, work, depsFor, onEvent, putPending],
+  );
+
+  /**
+   * Research a question on the internet: several searches, the best pages
+   * read in the background, and a report with its sources (lib/research.ts).
+   * The panel must be allowed to see every site (the card that starts this
+   * sees to it): the pages are on sites nobody knows beforehand.
+   *
+   * The question and the report become part of the conversation, so that
+   * what follows can be about them.
+   */
+  const research = useCallback(
+    (question: string, depthName: DepthName) => {
+      const asked = question.trim();
+      if (!asked || running.current || !current.current.settings) return;
+      const depth = DEPTHS[depthName];
+      add({ kind: 'user', text: asked, research: depth.label });
+      setStage('Planning the searches…');
+      setBusy('researching');
+      windowAsked.current = false;
+      void work(async (model, signal) => {
+        const at = ids.current;
+        /** The line of the search or the page that is under way. */
+        let step = 0;
+        let ratio = memory.current.ratio;
+        const doing = (what: string) => {
+          setStage(what);
+          setBusy('researching');
+        };
+        const onResearch = (event: ResearchEvent) => {
+          switch (event.type) {
+            case 'planning':
+              doing('Planning the searches…');
+              break;
+            case 'plan': {
+              const count = event.queries.length;
+              const searches = count === 1 ? 'search' : 'searches';
+              add({
+                kind: 'note',
+                text: event.round === 1 ? `Planned ${count} ${searches}.` : `${count} more ${searches}, for what is still missing.`,
+                detail: event.queries.map((query) => `- ${query}`).join('\n'),
+              });
+              break;
+            }
+            case 'searching':
+              doing('Searching the internet…');
+              step = add({ kind: 'step', text: `Searching for “${event.query}”…`, detail: '', state: 'running' });
+              break;
+            case 'searched':
+              change(
+                step,
+                event.error
+                  ? { text: `The search for “${event.query}” did not work: ${event.error}`, state: 'failed' }
+                  : {
+                      text: `Searched for “${event.query}”: ${event.results.length} ${event.results.length === 1 ? 'result' : 'results'}`,
+                      detail: event.results.map((result, n) => `${n + 1}. ${result.title}\n   ${result.url}`).join('\n'),
+                      state: 'done',
+                    },
+              );
+              break;
+            case 'choosing':
+              doing('Choosing what to read…');
+              break;
+            case 'reading':
+              doing('Reading the pages…');
+              step = add({ kind: 'step', text: `Reading ${siteIn(event.url)}…`, detail: `${event.title}\n${event.url}`, state: 'running' });
+              break;
+            case 'read': {
+              const about = `${event.title}\n${event.url}`;
+              change(
+                step,
+                event.error
+                  ? { text: `Could not read ${siteIn(event.url)}: ${event.error}`, detail: about, state: 'failed' }
+                  : event.notes === null
+                    ? { text: `Read ${siteIn(event.url)}: nothing on the question`, detail: about, state: 'done' }
+                    : { text: `Read ${siteIn(event.url)}: notes taken`, detail: `${about}\n\n${event.notes}`, state: 'done' },
+              );
+              break;
+            }
+            case 'checking':
+              doing('Looking for what is still missing…');
+              break;
+            case 'writing':
+              doing('Writing the report…');
+              break;
+            // The report is written into the conversation as it comes, like any reply.
+            case 'thinking':
+            case 'text':
+              onEvent(event);
+              break;
+          }
+        };
+
+        const page = session.current.page;
+        const report = await runResearch(
+          asked,
+          depth,
+          {
+            ask: async (messages, on, stop) => {
+              const reply = await talk(model, { messages, tools: null }, on ?? {}, stop);
+              if (reply.usage?.prompt) ratio = Math.max(0.5, Math.min(3, reply.usage.prompt / Math.max(1, estimateRequest(messages))));
+              // The model has answered, so it is loaded: only now does its server know the window it was loaded with.
+              if (!windowAsked.current && !current.current.detected) {
+                windowAsked.current = true;
+                await measureWindow();
+              }
+              return reply.text;
+            },
+            search: searchFor,
+            read: readPage,
+            window: windowOf,
+            ratio: () => ratio,
+            page: page?.url ? { title: page.title, url: page.url } : null,
+            today: new Date().toDateString(),
+            pause: async () => {
+              await sleep(SEARCH_PAUSE);
+            },
+          },
+          onResearch,
+          signal,
+        );
+        endThought();
+        const shownAs = { text: report.markdown, live: false, ...(report.sources.length ? { report: asked } : {}) };
+        if (at.live) change(at.live, shownAs);
+        else add({ kind: 'assistant', ...shownAs });
+        at.live = 0;
+        // What follows in the conversation can be about the report. A long one is kept with its middle cut.
+        const room = Math.min(12_000, Math.round(ceilingOf(windowOf()) * 4 * 0.25));
+        memory.current.history.push(
+          { role: 'user', text: `Research this on the internet (I pressed the Research button): ${asked}` },
+          { role: 'assistant', text: clipMiddle(report.markdown, room), calls: [] },
+        );
+        setUse({ used: contextUse(memory.current, depsFor(model)), ceiling: ceilingOf(windowOf()) });
+      });
+    },
+    [add, change, work, talk, onEvent, endThought, measureWindow, depsFor],
   );
 
   /** Summarise the conversation now, without waiting for it to get too long. */
@@ -887,7 +1075,10 @@ export function useAssistant(s: Session) {
     forget,
     shown,
     busy,
+    /** What a research is doing right now, while `busy` is "researching". */
+    stage,
     send,
+    research,
     stop,
     reset,
     compactNow,

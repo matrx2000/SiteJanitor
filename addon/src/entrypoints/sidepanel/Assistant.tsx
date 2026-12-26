@@ -12,11 +12,18 @@ import { type AssistantState, type Busy, DEFAULT_LLM_ADDRESS, explain, type Memo
 import { Question } from './consent';
 import { Icon } from './Icon';
 import { Markdown } from './Markdown';
+import { ReportActions, ResearchCard } from './Research';
 import type { Session } from './session';
 
 interface Props {
   s: Session;
   a: AssistantState;
+}
+
+/** What a research needs of the browser: whether SiteJanitor may see every site, and a way to ask for it. */
+interface Access {
+  allSites: boolean;
+  allowAllSites(): Promise<boolean>;
 }
 
 const BUSY: Record<Exclude<Busy, null>, string> = {
@@ -26,6 +33,7 @@ const BUSY: Record<Exclude<Busy, null>, string> = {
   working: 'Working on the page…',
   compacting: 'Summarising the conversation so far…',
   reflecting: 'That took a few tries. Looking at what went wrong…',
+  researching: 'Researching…',
 };
 
 /** Shorter names for the model's tools, for the conversation. */
@@ -70,19 +78,23 @@ const lasted = (seconds: number) => (seconds < 60 ? `${seconds} s` : `${Math.flo
  * you. It sees what you have selected and what is wrong with it, and it can
  * look at the page and change the panel's setup for you.
  */
-export function Assistant({ s, a }: Props) {
+export function Assistant({ s, a, allSites, allowAllSites }: Props & Access) {
   const [editing, setEditing] = useState(false);
   const [remembering, setRemembering] = useState(false);
   if (a.settings === undefined) return <p className="quiet center">One moment…</p>;
   if (a.settings === null || editing) return <Setup a={a} onDone={() => setEditing(false)} canCancel={a.settings !== null} />;
   if (remembering) return <Memory s={s} a={a} onDone={() => setRemembering(false)} />;
-  return <Chat s={s} a={a} settings={a.settings} onEdit={() => setEditing(true)} onMemory={() => setRemembering(true)} />;
+  return (
+    <Chat s={s} a={a} settings={a.settings} allSites={allSites} allowAllSites={allowAllSites} onEdit={() => setEditing(true)} onMemory={() => setRemembering(true)} />
+  );
 }
 
 // ── The conversation ───────────────────────────────────────────────────────
 
-function Chat({ s, a, settings, onEdit, onMemory }: Props & { settings: LlmSettings; onEdit: () => void; onMemory: () => void }) {
+function Chat({ s, a, settings, allSites, allowAllSites, onEdit, onMemory }: Props & Access & { settings: LlmSettings; onEdit: () => void; onMemory: () => void }) {
   const [draft, setDraft] = useState('');
+  /** The card a research is started from is open. */
+  const [researching, setResearching] = useState(false);
   const [dropping, setDropping] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   const chooser = useRef<HTMLInputElement>(null);
@@ -159,6 +171,10 @@ function Chat({ s, a, settings, onEdit, onMemory }: Props & { settings: LlmSetti
               page and sets up the panel for you: what to grab, its fields, how to tidy it. It has a cursor of its own on
               the page, which you can watch: to show you what it means, and, when you allow it, to click, type and scroll.
             </p>
+            <p>
+              For a question this page cannot answer, press <Icon name="globe" size={13} /> below: the assistant then researches it on the internet, reads
+              what it finds and writes a report with its sources.
+            </p>
             <div className="chat-ideas">
               {ideas.map((idea) => (
                 <button key={idea} className="btn small" onClick={() => (idea.endsWith('…') ? setDraft(idea.slice(0, -1)) : a.send(idea))}>
@@ -179,10 +195,24 @@ function Chat({ s, a, settings, onEdit, onMemory }: Props & { settings: LlmSetti
           ),
         )}
         <Question />
+        {researching && !busy && (
+          <ResearchCard
+            draft={draft}
+            settings={settings}
+            allSites={allSites}
+            allowAllSites={allowAllSites}
+            onClose={() => setResearching(false)}
+            onStart={(question, depth) => {
+              setResearching(false);
+              setDraft('');
+              a.research(question, depth);
+            }}
+          />
+        )}
         {/* While the thinking is being written into the conversation, it says so itself. */}
         {busy && busy !== 'writing' && !(busy === 'thinking' && shown.some((line) => line.kind === 'thought' && line.live)) && (
           <p className="chat-busy" role="status">
-            <span className="chat-dot" /> {BUSY[busy]}
+            <span className="chat-dot" /> {busy === 'researching' && a.stage ? a.stage : BUSY[busy]}
           </p>
         )}
         <div ref={end} />
@@ -224,6 +254,17 @@ function Chat({ s, a, settings, onEdit, onMemory }: Props & { settings: LlmSetti
             onClick={() => chooser.current?.click()}
           >
             <Icon name="clip" />
+          </button>
+          <button
+            type="button"
+            className={`icon-btn chat-attach${researching ? ' on' : ''}`}
+            title="Research a question on the internet: several searches, many pages read, and a report with its sources"
+            aria-label="Research on the internet"
+            aria-expanded={researching}
+            disabled={Boolean(busy)}
+            onClick={() => setResearching(!researching)}
+          >
+            <Icon name="globe" />
           </button>
           <textarea
             value={draft}
@@ -531,6 +572,11 @@ function Line({ line }: { line: Exclude<Shown, MemoryLine | ThoughtLine> }) {
   if (line.kind === 'user') {
     return (
       <div className="msg user">
+        {line.research && (
+          <span className="msg-tag">
+            <Icon name="globe" size={12} /> Research · {line.research}
+          </span>
+        )}
         {line.text}
         {line.files && line.files.length > 0 && (
           <div className="chat-files">
@@ -546,7 +592,19 @@ function Line({ line }: { line: Exclude<Shown, MemoryLine | ThoughtLine> }) {
     return (
       <div className={`msg assistant${line.live ? ' live' : ''}`}>
         <Markdown text={line.text} />
+        {line.report && !line.live && <ReportActions question={line.report} markdown={line.text} />}
       </div>
+    );
+  }
+  if (line.kind === 'step') {
+    return (
+      <details className={`chat-step ${line.state}`}>
+        <summary>
+          <Icon name={line.state === 'failed' ? 'x' : line.state === 'done' ? 'check' : 'clock'} size={13} />
+          <span>{line.text}</span>
+        </summary>
+        {line.detail && <pre>{line.detail}</pre>}
+      </details>
     );
   }
   if (line.kind === 'error') {

@@ -72,6 +72,16 @@ export function App() {
     [refresh],
   );
 
+  /** The browser's question about every site, put from somewhere else than the two choices above. Straight from a click. */
+  const allowAllSites = useCallback(() => {
+    const asked = requestAllSites();
+    void asked.then(async (given) => {
+      setAllSites(await hasAllSites());
+      if (given) void refresh();
+    });
+    return asked;
+  }, [refresh]);
+
   const show = (next: View) => {
     // No room for two columns: the assistant is in the tab's place, and makes way for it.
     if (oneColumn()) dock.setOpen(false);
@@ -170,7 +180,7 @@ export function App() {
 
         {/* The assistant can still answer questions on a page it cannot see, and says how to let it in. */}
         <Dock state={dock} busy={assistant.busy !== null} asking={asking} flag={isYolo(permissions) ? 'YOLO' : unasked ? `asks less (${unasked} of 4 off)` : ''}>
-          {session.connection !== 'connecting' && <Assistant s={session} a={assistant} />}
+          {session.connection !== 'connecting' && <Assistant s={session} a={assistant} allSites={allSites} allowAllSites={allowAllSites} />}
         </Dock>
       </div>
 

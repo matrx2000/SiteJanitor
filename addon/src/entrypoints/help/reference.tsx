@@ -969,6 +969,14 @@ https://shop.example/p/2`}</Code>
                 </td>
               </tr>
               <tr>
+                <th>Research</th>
+                <td>
+                  The globe button beside the paperclip answers a question from many pages: several searches, the best
+                  pages read in the background, and a report with its sources. See{' '}
+                  <a href="#assistant-research">Research on the internet</a>.
+                </td>
+              </tr>
+              <tr>
                 <th>Code on the page</th>
                 <td>
                   Before the assistant runs code inside the page, you are shown the code and choose <Ui>Run it</Ui> or{' '}
@@ -1007,6 +1015,51 @@ https://shop.example/p/2`}</Code>
             do), a file it has no use for is turned away as soon as you attach it, and nothing is sent. When the
             program does not say and then rejects the file, SiteJanitor takes the attachments out of the conversation
             again and tells you, so the conversation keeps working.
+          </p>
+
+          <h3 id="assistant-research">Research on the internet</h3>
+          <p>
+            A question that one page cannot answer (&quot;is a heat pump cheaper to run than a gas boiler?&quot;) takes
+            many pages. Press the globe button beside the paperclip: a card opens with your question, three depths
+            and <Ui>Start research</Ui>. The assistant then works by itself, and every step appears in the conversation
+            as a line you can open:
+          </p>
+          <ol>
+            <li>It plans a few searches that cover different sides of the question.</li>
+            <li>It runs them on DuckDuckGo and picks the pages most worth reading.</li>
+            <li>
+              It reads each page (its main text, without menus and scripts) and takes short notes on what the page says
+              about the question.
+            </li>
+            <li>
+              At <Ui>Standard</Ui> and <Ui>Deep</Ui> it looks over its notes for what is still missing, and searches
+              and reads again.
+            </li>
+            <li>
+              It writes a report from its notes. After each statement stands the number of the page it comes from, as a
+              link.
+            </li>
+          </ol>
+          <p>
+            <Ui>Quick</Ui> makes up to 3 searches and reads up to 5 pages, <Ui>Standard</Ui> 6 and 10,{' '}
+            <Ui>Deep</Ui> 11 and 18. With a model on your own computer that takes from a few minutes to a quarter of an
+            hour or more. <Ui>Stop</Ui> ends it at any step. <Ui>Copy</Ui> and <Ui>Save as Markdown</Ui> under the
+            report take it along with its sources, and you can go on asking about it in the same conversation.
+          </p>
+          <p>
+            <b>What you agree to with Start.</b> No tabs are opened: the pages are fetched in the background, as a
+            visitor who is not signed in anywhere, and nothing on them runs. You are not asked before each search and
+            page. The pages are on sites nobody knows beforehand, so your browser asks you to let SiteJanitor read
+            every site: the same access as <Ui>On every site, automatically</Ui> under the shield, where you can take
+            it back. The search words go to DuckDuckGo, each site sees one visit, and the text of the pages goes to
+            the model you connected.
+          </p>
+          <p>
+            <b>How far to trust it.</b> The list of sources under the report is written by SiteJanitor from the pages
+            that were really read, so no address in it is made up. The report itself is written by the model: it can
+            misread a page or lean on a poor one. Follow the numbers for anything that matters. Pages that show their
+            text only through JavaScript, or turn away visitors who are not a person in a browser, cannot be read and
+            are passed over; results that lead to your own computer or network are never read.
           </p>
 
           <h3 id="assistant-settings">Letting it work without asking</h3>
