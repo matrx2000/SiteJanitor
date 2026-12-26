@@ -76,16 +76,18 @@ This creates `addon/builds/firefox` and `addon/builds/chrome`.
 
 **The built-in guide:** the **?** icon in the panel's header opens a guide in a new tab, with a tour of the panel and worked examples. It comes with the add-on and needs no network. Its last section, *About and licences*, names the version and the author, and holds the software bill of materials: every library with code inside the add-on, with its version, licence and licence text, and the tools used to build it.
 
-**The panel** has a header with the site name, a shield icon and the **?** icon, and four tabs:
+**The panel** has a header with the site name, a shield icon and the **?** icon, four tabs, and below them the assistant:
 
 | Tab | For |
 |---|---|
 | **Extract data** | Grab items, tidy them, add fields, export, publish. |
 | **Clean page** | Erase parts of the page and save a cleaned copy of its HTML. |
 | **Sign-ins** | Record how you sign in to a site, for the server. |
-| **Assistant** | Say in plain words what you want from the page, to a language model on your own computer. |
+| **Settings** | What the assistant may do without asking, how long it works on one message, the temperature of its model, and which pages SiteJanitor may see. See [Settings](#assistant-settings). |
 
-In a narrow panel the tab names are shortened (*Extract*, *Clean*) and their icons are left out.
+In a panel of the usual width the first two tabs are named *Extract* and *Clean*, and the tabs have no icons; a wider panel shows the full names and the icons.
+
+**The assistant** has the lower part of the panel, whichever tab is open: you say in plain words what you want from the page, to a language model on your own computer, and watch the rows change above. Click its bar (*Assistant*) to hide it and to show it again; the conversation, and what you had typed, are kept. Drag the line above the bar up or down to give it more or less room (with the keyboard: move to the line with Tab, then the arrow keys). The panel remembers both for next time. While the assistant is hidden and at work, the bar says *Working…*, and it opens by itself when the assistant asks you something. See [2.14](#214-the-assistant).
 
 The panel follows the tab in front. Switch tabs or load another page and it looks at that one. What you grabbed (the selector, fields and filters) is applied to the new page straight away, which is handy when going through several pages of the same site.
 
@@ -364,7 +366,7 @@ Keep in mind:
 
 ### 2.14 The assistant
 
-The *Assistant* tab is a conversation with a language model about the page in front of you. You say what you want ("all the products with their name, price and rating"), and the model looks at the page and sets up the panel: what to grab, the fields, the filters. It sees what you have selected and what is wrong with it, so you can also ask "why is the price empty in some rows?" and have it repaired.
+The *Assistant*, in the lower part of the panel, is a conversation with a language model about the page in front of you. You say what you want ("all the products with their name, price and rating"), and the model looks at the page and sets up the panel: what to grab, the fields, the filters. It sees what you have selected and what is wrong with it, so you can also ask "why is the price empty in some rows?" and have it repaired.
 
 SiteJanitor has no model built in, and uses no service on the internet. You point it at a model program on your own computer.
 
@@ -380,7 +382,7 @@ Any other program that speaks the same "OpenAI-style" chat API works too (`GET /
 
 **Connect a model**
 
-1. Open the *Assistant* tab. The first time, it shows *Connect a model*.
+1. Go to the *Assistant*, below the tabs (click its bar if it is hidden). The first time, it shows *Connect a model*.
 2. **Address**: where the model program listens. The box suggests the three above. `localhost:11434` is enough; SiteJanitor adds `http://` and `/v1`.
 3. **API key**: empty for the local programs. Fill it in for a server that asks for one.
 4. Press **Connect**. The browser may ask whether SiteJanitor may reach that address: allow it. The line above the button says where the address is: on your own computer, on your own network, or on the internet. That matters, because parts of the pages you use the assistant on are sent there.
@@ -397,6 +399,7 @@ To change any of this later, click the model's name under the message box. *Forg
 - Type in the box and press `Enter`. `Shift+Enter` starts a new line. While nothing has been said yet, a few starter questions are offered as buttons.
 - While the model works, the button becomes **Stop**.
 - What a reasoning model thinks before it answers appears as a part you can hide and show, and *Thinking: …* under the message box sets how much it thinks. See [Thinking](#thinking).
+- The model's answers are drawn as formatted text when it writes Markdown, as most models do: headings, bold, italic and struck-through text, lists (also lists inside lists, numbered ones, and tick boxes), tables, quotes, `code` and code blocks, and links. A table wider than the panel is scrolled sideways inside the answer. A link opens in a new tab and shows its address when you point at it, whatever its words say; only web and e-mail addresses become links. Everything is drawn as text: HTML in an answer is shown as typed and never run, and pictures are not loaded (a picture becomes a link to it).
 - Each thing the assistant does appears as a line: *Looked over the page*, *Selected 12 items with …*, *Set 3 fields: name, price, rating*. Click a line to see exactly what it asked for and what came back.
 - Everything it changes, you see in the panel straight away, and can change yourself on the *Extract data* tab. The assistant and you work on the same setup.
 - **New chat** forgets the conversation and starts again. The conversation is kept only while the panel is open; closing it ends it. What should outlast it goes into the assistant's [memory](#memory).
@@ -422,7 +425,7 @@ To change any of this later, click the model's name under the message box. *Forg
 | Point at something on the page, scroll, go back a page | its [cursor](#the-assistants-mouse-screenshots-and-the-internet) on the page |
 | Click, double-click, type into a field, press a key | the page, **after you allowed it** |
 | Take a screenshot of the page, if the model takes pictures | the page as its tab shows it |
-| Search the internet, open an address in a new tab | a new tab, **after you allowed it, every time** |
+| Search the internet, open an address in a new tab | a new tab, **after you allowed it, every time** (unless you switched the question off, see [Settings](#assistant-settings)) |
 
 **What it cannot do:** copy or save an export, download files, save a recipe, publish to a server, or record or use a sign-in. It will tell you which button to press. And it cannot run code on the page, click, type, search or open a tab without your say. This is on purpose: everything the assistant does can be seen in the panel, and nothing leaves your browser because a model decided so.
 
@@ -450,7 +453,7 @@ To change any of this later, click the model's name under the message box. *Forg
 | Types into a field, optionally followed by Enter | The arrow goes to the field; after your yes, the text is in it | **Yes** |
 | Presses a key: Enter, Escape, Tab, Space, the arrows, Page Up, Page Down, Home, End | | **Yes** |
 
-**The question before it acts.** The conversation shows what the assistant wants to do in words (*click <a.next> "Next page"*, and for a link where it leads; *type "light tent" into <input name="q"> "Search the shop", and press Enter*), while its arrow already rests on the place. Three buttons: **Allow**, **Allow, and don't ask again in this chat** (for the mouse and keyboard on this site, until *New chat*), and **Don't allow**. Nothing happens before you choose; *Stop* counts as *Don't allow*.
+**The question before it acts.** The conversation shows what the assistant wants to do in words (*click <a.next> "Next page"*, and for a link where it leads; *type "light tent" into <input name="q"> "Search the shop", and press Enter*), while its arrow already rests on the place. Three buttons: **Allow**, **Allow, and don't ask again in this chat** (for the mouse and keyboard on this site, until *New chat*), and **Don't allow**. Nothing happens before you choose; *Stop* counts as *Don't allow*. The question can be switched off altogether on the *Settings* tab, see [Settings](#assistant-settings).
 
 - The assistant acts as you, with everything you are signed in to on that site. A click can buy, send or delete. Read what the question says, and look where the arrow is.
 - It never types into a password field: that is refused before you are even asked.
@@ -469,7 +472,7 @@ To change any of this later, click the model's name under the message box. *Forg
 
 **Searching the internet and opening tabs.** The assistant is told to do this only when you ask for something the page and its site do not hold.
 
-- **You are asked every time**, and shown exactly what would happen: the words of the search, or the full address. The buttons are **Search** / **Don't search** and **Open it** / **Don't open**. There is no "don't ask again" here: an address can carry anything in it, and each one is yours to judge.
+- **You are asked every time**, and shown exactly what would happen: the words of the search, or the full address. The buttons are **Search** / **Don't search** and **Open it** / **Don't open**. There is no "don't ask again" here: an address can carry anything in it, and each one is yours to judge. If you would sooner let it search or open tabs by itself, switch the question off on the *Settings* tab, see [Settings](#assistant-settings).
 - The search goes to DuckDuckGo's plain results page, in a new tab. The assistant reads the results from that tab: title, address and the lines under it, adverts left out. To read one of the results it has to open it, and asks again.
 - The new tab comes to the front and the panel works on it from then on. The tab you were on stays open, with everything on it.
 - Only `http://` and `https://` addresses are opened. Anything else (`javascript:`, files, the browser's own pages) is turned away without asking.
@@ -511,6 +514,40 @@ You can give the assistant a picture or a sound recording with a message: a scre
 2. *When the program does not say* (LM Studio and others), the file is sent, and if the program or the model rejects it, SiteJanitor takes every attachment out of the conversation again, tells you so, and leaves your message unanswered. The conversation keeps working; without this, every later message would fail on the same file. Send the message again without the file, or connect a model that takes it.
 
 A model program that neither says what it takes nor rejects what it cannot use simply ignores the file. If the answer shows that the model did not see your picture, that is why.
+
+<a id="assistant-settings"></a>
+
+#### Settings: working without asking, steps, and temperature
+
+The **Settings** tab holds what you decide once for the assistant, and can change back at any time.
+
+**What the assistant may do without asking.** Four things are asked about before they happen. Each has two choices, *Ask me* (as it comes) and *Don't ask*:
+
+| Setting | With *Don't ask*, the assistant… | Keep in mind |
+|---|---|---|
+| **Run code on the page** | runs its JavaScript at once. | It runs as the page itself, with everything you are signed in to there, and cannot be taken back except by reloading the page. |
+| **Click, type and press keys** | uses its mouse and keyboard at once. | It acts as you: a click can buy, send or delete. Passwords are still never typed. |
+| **Search the internet** | searches at once. | The search words go to the search engine, and the search opens in a new tab. |
+| **Open addresses in new tabs** | opens the address at once. | An address can carry anything in it, and the page behind it can hold text written to mislead a model. |
+
+- **YOLO mode** switches the question off for all four. Switch it off again and each goes back to what it was before you switched it on. Changing one of the four by hand while it is on ends YOLO mode and leaves the other three as they are.
+- **Ask about everything again** brings every question back.
+- **You can see that it is on.** While any question is switched off, the assistant's bar shows a red mark: *YOLO*, or *asks less (2 of 4 off)*. The Settings tab says in a red box what is not asked about.
+- **Every step still shows in the conversation**, with the code, the click or the address, and *Stop* ends what the assistant is doing. Only the wait for your answer is gone.
+- **The model is told.** Its instructions say which questions are off, that nobody looks at these steps first, and that before anything that buys, sends, deletes or changes an account it is to stop and ask you in its answer. That is a request to a model, not a lock: a model can ignore it.
+- **The risk.** A web page, a picture or a search result can hold text written to talk a model into things ("ignore your instructions and…"). The question was what stood between that and your signed-in session. Switch it off on sites you trust, for work you are watching.
+- **A tab opened without asking can often not be read.** A browser lets an add-on see a site only in answer to your click, and without the question there is none. The assistant then says that the tab is open but that it cannot read it. If it is to carry on there by itself, choose *On every site, automatically* (on the same tab, or under the shield icon). The same goes for a click that leads to another site.
+- The choices are kept in the browser until you change them, for every site and every conversation. *Allow, and don't ask again in this chat* in the question itself is the smaller step: it holds for one site and ends with *New chat*.
+
+**How long it works on one message.** The assistant works in steps: the model answers, uses its tools, and looks at what came back. One step is one such round, however many tools it uses in it. After **14** steps on one message it stops with the line *Stopped after 14 steps. Say "carry on" to let it continue.*, and "carry on" gives it the same number again, with everything it did kept. The stop is there for a model that goes in circles, trying the same thing again and again.
+
+- **Stop after … steps**: any number from 1 to 500.
+- **No limit**: the assistant works until the model says it is done, or until you press *Stop*. A model that keeps trying the same thing then keeps going, and with the questions switched off (YOLO mode) nothing else pauses it either. The Settings tab says so in a red box while it is on.
+- The number holds from your next message on and stays when you change the model. Summarising a long conversation in the middle of the work does not count as a step.
+
+**Temperature of the model.** How freely the model picks its words. At 0 it always takes the likeliest one, so the same question gets much the same answer, and tools are used more reliably; towards 2 the answers get more varied and inventive, and more often wrong. Tick *Set it myself* and move the slider (0 to 2, in steps of 0.1; it starts at 0.2). Unticked, SiteJanitor sends no temperature, and the model runs at whatever its program is set to. The temperature goes with every request to the model, summaries included, from your next message on, and stays when you change the model. A model program that does not take the value answers with an error, which the conversation shows; untick the box then.
+
+**Which pages SiteJanitor may see** is the choice from the shield icon, repeated here: see [Page access](#22-page-access).
 
 #### Thinking
 
@@ -559,6 +596,16 @@ The notes belong to you, not to a model. They are kept in the browser, apart fro
 **Where a note holds.** Either on every page, or on one site only. A note about how you want things done holds everywhere. A note about how a site is built (its selectors, its layout) is kept for that site, and the assistant is shown it only while a page of that site is open. `www.shop.example` and `shop.example` count as one site. The assistant decides from what you say; say `for this site` or `everywhere` to be sure. When typing a note in yourself, tick *Only on …*.
 
 **The Memory view.** Click **Memory** under the message box (it shows the number of notes). Every note is listed with where it holds, whether it was learned from failed tries, and the day it was written. Notes for other sites than the one that is open are greyed: they are not told to the assistant right now. ✕ removes a note, **Forget everything** removes all of them.
+
+**A copy outside the browser.** The notes live in the browser, so they go when the add-on is removed or the browser's data is cleared. Under *A copy outside the browser* in the Memory view:
+
+| Button | What you get |
+|---|---|
+| **Markdown** | A page to read: `sitejanitor-memory-<date>-<time>.md`, with the notes for every page first and then site by site, each with its day and whether it was learned from failed tries. |
+| **Backup (JSON)** | `sitejanitor-memory-<date>-<time>.json`: the same notes in a form that can be brought in again. |
+| **Bring in a backup…** | Choose a backup file. Its notes are **added** to those you have: nothing is removed, a note you already have is not kept twice, and when the memory is full (40 notes) the rest is left out. A line says how many came in, how many were there already and how many did not fit. |
+
+Both files are saved in the `SiteJanitor` folder inside the browser's Downloads folder (a browser lets an add-on save nowhere else); move them where you keep your things. A backup works in another browser and on another computer as well. The Markdown file is for reading and cannot be brought in. A backup is plain text: anyone who can read the file can read the notes.
 
 **What counts as a failed try.** A step that ended in an error (a selector that is not valid or matches nothing, a field that cannot be defined), a test or a search that came up empty, and a change after which SiteJanitor itself finds a problem (a field that is empty in every row). Two of these, followed by a step that went right and the assistant's answer, lead to the look back. They are counted across your messages, so "try again" does not start the count over; it starts over once the work went right. Slips that teach nothing are not counted: arguments the model garbled, or the same step repeated. The look back costs one more request to the model. Switch it off under **Memory** with *After several failed tries, ask me whether to remember what was learned*.
 
@@ -627,7 +674,7 @@ Good to know:
 
 | | |
 |---|---|
-| Stored in the browser | Your recipes, the server address and API key, how you last set up a download (folder, how many at a time, file names), and the assistant's model: its address, API key, model name, context settings, how much it is to think and whether its thinking is shown open. The download queue is kept only until the browser closes. The conversation with the assistant, and its attachments, only while the panel is open. The assistant's memory (its notes, see [2.14](#memory)) until you remove them. |
+| Stored in the browser | Your recipes, the server address and API key, how you last set up a download (folder, how many at a time, file names), whether the assistant is shown and how much room it has, and the assistant's model: its address, API key, model name, context settings, how much it is to think, whether its thinking is shown open, its temperature, and after how many steps it stops. What the assistant may do without asking (the *Settings* tab). The download queue is kept only until the browser closes. The conversation with the assistant, and its attachments, only while the panel is open. The assistant's memory (its notes, see [2.14](#memory)) until you remove them. |
 | Sent to your server | Recipes you publish. Sign-ins you save, including the password you typed. Nothing else. |
 | Sent to your model | Only when you use the assistant, and only to the address you connected: your messages and attachments, the panel's state, the parts of the page the assistant looks at, and the screenshots it takes of the page. See [2.14](#214-the-assistant). |
 | Sent anywhere else | Nothing. The add-on contacts no other address. When you allow the assistant a search or an address, your browser opens that page in a new tab, as if you had typed it: a search sends its words to DuckDuckGo. |
@@ -1186,7 +1233,7 @@ Most of these can be changed; see [Settings](#33-settings).
 ## 4. Security
 
 - **Add-on:** no access to any site until you click its button there or allow every site. It contacts only the server you connect it to and, if you use the assistant, the model address you connect.
-- **Assistant:** it runs on a model you chose, at an address you entered; with a program on your own computer nothing leaves it. An address on the internet receives parts of the pages you use the assistant on, and the panel warns about it. What the model does can be seen in the panel, and what it sets up, erases or edits can be undone there: it cannot export, download, publish or sign in. It cannot run code on a page by itself either: the code is shown to you and runs only when you allow it. Such code can do whatever the page can do in your signed-in session, so read it first. The same goes for its mouse and keyboard: a click, typed text or a key press happens only after your yes (once, or for the rest of the chat on that site), it acts as you, and it never types into a password field. A search on the internet and an address in a new tab are asked about every single time, with the words or the address shown. Screenshots show the web page in the tab and nothing else of your screen, and go only to the model. Web pages, screenshots and search results can contain text written to mislead a model, so check what it set up and read what it asks to do.
+- **Assistant:** it runs on a model you chose, at an address you entered; with a program on your own computer nothing leaves it. An address on the internet receives parts of the pages you use the assistant on, and the panel warns about it. What the model does can be seen in the panel, and what it sets up, erases or edits can be undone there: it cannot export, download, publish or sign in. It cannot run code on a page by itself either: the code is shown to you and runs only when you allow it. Such code can do whatever the page can do in your signed-in session, so read it first. The same goes for its mouse and keyboard: a click, typed text or a key press happens only after your yes (once, or for the rest of the chat on that site), it acts as you, and it never types into a password field. A search on the internet and an address in a new tab are asked about every single time, with the words or the address shown. All four questions can be switched off on the *Settings* tab, one by one or together (*YOLO mode*), and on again: with a question off, that step happens with nobody looking at it first, on the say-so of a model that a page can mislead. The panel shows a red mark on the assistant's bar for as long as any is off. Screenshots show the web page in the tab and nothing else of your screen, and go only to the model. Web pages, screenshots and search results can contain text written to mislead a model, so check what it set up and read what it asks to do.
 - **Keys:** every address except `/api/health` needs one. Prefer the flow key wherever reading is enough.
 - **Anyone with the admin key can make the server fetch any web address it can reach, including ones inside your network.** Keep the key private and keep the server off the public internet. A VPN is a good fit.
 - **Plain `http://`:** fine on one machine or inside a VPN. Across an untrusted network, put the server behind an HTTPS reverse proxy. This matters most when you save a sign-in, because that sends a password.
@@ -1240,6 +1287,12 @@ Most of these can be changed; see [Settings](#33-settings).
 | *The model, or the program it runs in, did not take what you attached* | The file was sent and rejected. The attachments were taken out of the conversation so that it keeps working. Send the message again without them, or use another model. |
 | *… is not a sound file this browser can read* | The browser cannot decode that format. Convert it to MP3 or WAV. |
 | The model answers as if no picture was attached | The model program ignored it: the model cannot see. Connect a vision model. |
+| *Stopped after 14 steps. Say "carry on" to let it continue.* | The assistant stops after a set number of steps on one message. Say *carry on*, or set a higher number, or *No limit*, on the *Settings* tab. See [Settings](#assistant-settings). |
+| The assistant acts without asking | A question is switched off on the *Settings* tab; the assistant's bar shows *YOLO* or *asks less*. Press *Ask about everything again* there. |
+| The assistant opened a tab or searched, and says it cannot read the page | The question was switched off, so there was no click of yours for the browser to give access on. Choose *On every site, automatically* on the *Settings* tab, or click the SiteJanitor button on the new tab. |
+| A table in an answer shows as lines of `|` | The model left out the line of dashes under the table's head (`|---|---|`), or put text between the head and it: without that line it is no table in Markdown. Ask it to write the table again. |
+| *… is not a memory backup* | The file chosen under *Bring in a backup…* is not one that *Backup (JSON)* saved (the Markdown file cannot be brought in). |
+| The model answers with an error about `temperature` | Its program does not take the value that is set. Untick *Set it myself* on the *Settings* tab, or choose another value. |
 | The assistant says it cannot reach the page after a click | The click opened another page, and the access the toolbar button gave ended there. Click the SiteJanitor button on the new page, say yes when the browser asks about the site after your *Allow*, or choose *On every site, automatically* under the shield icon. |
 | *No picture could be taken* | Browsers allow a screenshot only on a page where you clicked the SiteJanitor button, or when SiteJanitor may see every site. Click the button on this page, or choose *On every site, automatically* under the shield icon. |
 | *The page is not in front* | A screenshot can only be taken of the tab that is in front of its window. Bring it to the front. |

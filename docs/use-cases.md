@@ -530,13 +530,13 @@ Each `PUT` creates the API and crawls it at once.
 
 ## With the assistant
 
-No server needed, and no internet: the assistant runs on a language model in a program on your own computer (Ollama, LM Studio, llama.cpp). Connect it once on the *Assistant* tab; the [manual](manual.md#214-the-assistant) has the steps. The examples assume a model that can use tools.
+No server needed, and no internet: the assistant runs on a language model in a program on your own computer (Ollama, LM Studio, llama.cpp). Connect it once in the *Assistant*, below the panel's tabs; the [manual](manual.md#214-the-assistant) has the steps. The examples assume a model that can use tools.
 
 ### 24. Say what you want instead of clicking
 
 **Situation.** `shop.example/camping` lists products as cards. You want a spreadsheet with name, price and rating, and you would rather not work out fields by hand.
 
-1. Open the page, click the SiteJanitor button, and open the **Assistant** tab.
+1. Open the page, click the SiteJanitor button, and go to the **Assistant**, below the panel's tabs.
 2. Type: `All the products with their name, price and rating.` Press `Enter`.
 3. Watch the lines appear: *Looked over the page*, *Selected 12 items with …*, *Set 3 fields: name, price, rating*. The strip at the top now says *Sees 12 rows, 3 fields*.
 4. Refine in words: `The rating has a star in front of it. I only want the number.` The assistant gives the field an *Only part* pattern.
@@ -552,7 +552,7 @@ No server needed, and no internet: the assistant runs on a language model in a p
 
 **Situation.** You picked the products yourself and added a `price` field, but some rows have no price and the count looks too high.
 
-1. With the selection in place, open the **Assistant** tab. The strip at the top already says something like *Sees 31 rows, 1 field · 2 things to look at*. Click it: SiteJanitor lists what it found, for example that items sit inside other selected items (so the same content shows up in several rows), and *The field "price" is empty in 19 of 31 rows*.
+1. With the selection in place, go to the **Assistant** below it. The strip at the top already says something like *Sees 31 rows, 1 field · 2 things to look at*. Click it: SiteJanitor lists what it found, for example that items sit inside other selected items (so the same content shows up in several rows), and *The field "price" is empty in 19 of 31 rows*.
 2. Ask: `Is anything wrong with my selection?` or simply `Fix it.`
 3. The assistant reads the HTML of an item, tries selectors, and changes the selection or the field. Each change appears as a line; open a line to see the selector it used.
 4. Look at the rows. If a change made things worse, say so (`No, I want the cards, not the links inside them`), or correct it under *Extract data*.
@@ -567,7 +567,7 @@ No server needed, and no internet: the assistant runs on a language model in a p
 **Situation.** It is easier to show what you mean than to describe it: you want "the part I circled", or you would rather speak than type.
 
 1. Take a screenshot of the page and circle what you want in any picture program. Copy it.
-2. On the **Assistant** tab, click into the message box and paste. The picture appears above the box. Type `Get me the things I circled, as rows.` and press `Enter`.
+2. In the **Assistant**, click into the message box and paste. The picture appears above the box. Type `Get me the things I circled, as rows.` and press `Enter`.
 3. Or record a voice memo ("select all the products and add a field for the price"), and drop the file onto the conversation. Send it without typing anything.
 
 **You get** the same setup as from a typed request.
@@ -580,7 +580,7 @@ No server needed, and no internet: the assistant runs on a language model in a p
 
 **Situation.** Every time you start a chat you say the same things again: that you want prices as plain numbers, that on `shop.example` the products are the cards and not the links inside them. And last week the assistant needed four tries on that shop before it found the right list.
 
-1. On the **Assistant** tab, type: `Remember that I want prices as plain numbers, without the currency.` A card appears in the conversation: *Remembered, on every page*, with the note as the assistant wrote it down.
+1. In the **Assistant**, type: `Remember that I want prices as plain numbers, without the currency.` A card appears in the conversation: *Remembered, on every page*, with the note as the assistant wrote it down.
 2. For something that is only true of one site, say so: `Remember for this site: the products are the li.product cards.` That note is kept *only on shop.example* and is shown to the assistant only there.
 3. Close the panel, come back another day, connect another model if you like, and ask for the products. The prices come out as numbers without being asked: the notes are part of every model's instructions.
 4. When the assistant gets something right only after several failed tries, it looks at what went wrong and asks: *That took a few tries. Should I remember this for next time?*, with the lesson in one sentence. Open *What went wrong* to read its analysis. Press **Remember** to keep the lesson, **No** to drop it. Nothing is kept without your click.
@@ -620,7 +620,7 @@ No server needed, and no internet: the assistant runs on a language model in a p
 | Reworked or combined data | A Node-RED flow that saves a derived dataset |
 | To hear about failures | `stale` in the data, MQTT topic `…/error`, `GET /api/apis` |
 | Many APIs at once | The management API |
-| To say what you want in words | The *Assistant* tab, with a model on your own computer |
+| To say what you want in words | The *Assistant*, below the tabs, with a model on your own computer |
 | To know why a grab looks wrong | The assistant: *Is anything wrong with my selection?* |
 | To show or speak what you mean | A picture or a recording attached to a message for the assistant |
 | Not to explain the same thing in every chat | The assistant's memory: *Remember that …* |
