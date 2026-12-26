@@ -26,6 +26,21 @@ export interface LlmSettings {
   thinking: string;
   /** Whether the model's thinking is shown open in the conversation as it comes. */
   showThinking: boolean;
+  /**
+   * How freely the model picks its words: 0 (always the likeliest, so the same
+   * every time) to MAX_TEMPERATURE (varied, and more often wrong). null: not
+   * sent, so the model's program uses what it is set to.
+   */
+  temperature: number | null;
+}
+
+/** The highest temperature the OpenAI-style API takes. */
+export const MAX_TEMPERATURE = 2;
+
+/** A temperature as it was stored or typed: within 0 to MAX_TEMPERATURE, in hundredths. null for anything that is no number. */
+export function readTemperature(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  return Math.round(Math.min(MAX_TEMPERATURE, Math.max(0, value)) * 100) / 100;
 }
 
 /** Assumed when the server does not say and you have not: what most local setups can hold. */
@@ -572,12 +587,14 @@ export interface ChatRequest {
   maxTokens?: number;
   /** How much the model should think before it answers: one of its `ThinkingLevel` values. Left out: as the model does by itself. */
   effort?: string;
+  /** Left out: as the model's program is set. */
+  temperature?: number;
 }
 
 /** Send a conversation and read the model's reply as it arrives. */
 export async function chat(
   settings: Pick<LlmSettings, 'url' | 'key' | 'model'>,
-  { messages, tools, textTools = null, maxTokens, effort }: ChatRequest,
+  { messages, tools, textTools = null, maxTokens, effort, temperature }: ChatRequest,
   on: Listener = {},
   signal?: AbortSignal,
   fetcher: Fetcher = fetch,
@@ -591,6 +608,7 @@ export async function chat(
     ...(maxTokens ? { max_tokens: maxTokens } : {}),
     // The OpenAI-style name for it, which Ollama reads. A server that does not know it ignores it, or says so (refusesThinking).
     ...(effort ? { reasoning_effort: effort } : {}),
+    ...(temperature === undefined ? {} : { temperature }),
   };
   const response = await request(fetcher, `${settings.url}/chat/completions`, {
     method: 'POST',

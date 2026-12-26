@@ -44,7 +44,7 @@ export function Reference() {
             </li>
             <li>The panel opens beside the page and shows the site it is looking at.</li>
           </ol>
-          <p>The panel has three tabs:</p>
+          <p>The panel has four tabs:</p>
           <table>
             <tbody>
               <tr>
@@ -64,6 +64,15 @@ export function Reference() {
                   <Ui>Sign-ins</Ui>
                 </th>
                 <td>Record how you sign in to a site, for a SiteJanitor server.</td>
+              </tr>
+              <tr>
+                <th>
+                  <Ui>Settings</Ui>
+                </th>
+                <td>
+                  What the assistant may do <a href="#assistant-settings">without asking</a>, the temperature of its model,
+                  and which pages SiteJanitor may see.
+                </td>
               </tr>
             </tbody>
           </table>
@@ -998,6 +1007,30 @@ https://shop.example/p/2`}</Code>
             again and tells you, so the conversation keeps working.
           </p>
 
+          <h3 id="assistant-settings">Letting it work without asking</h3>
+          <p>
+            Four things the assistant asks about before it does them: running code on the page, clicking and typing,
+            searching the internet, and opening an address in a new tab. On the <Ui>Settings</Ui> tab each has two
+            choices, <Ui>Ask me</Ui> and <Ui>Don&apos;t ask</Ui>. <Ui>YOLO mode</Ui> switches the question off for all
+            four; switch it off again and each goes back to what you had set before. <Ui>Ask about everything again</Ui>{' '}
+            brings every question back. The choices are kept until you change them.
+          </p>
+          <p>
+            While a question is switched off, the assistant&apos;s bar says so (<Ui>YOLO</Ui>, or how many of the four are
+            off), and every step still shows in the conversation. Keep in mind what the question was for: a page, a
+            picture or a search result can hold text written to talk a model into things, code and clicks act as you
+            with everything you are signed in to, and nobody looks at them first. Passwords are still never typed.
+          </p>
+          <p>
+            A browser lets SiteJanitor see a site only in answer to your click. A tab the assistant opens without
+            asking has no such click, so it can read the new page only when you chose <Ui>On every site, automatically</Ui>.
+          </p>
+          <p>
+            <b>Temperature</b>, on the same tab, is how freely the model picks its words: from 0 (steady, and the more
+            reliable with tools) to 2 (varied, and more often wrong). Tick <Ui>Set it myself</Ui> and move the slider;
+            unticked, the model runs as its program is set. It holds from your next message on.
+          </p>
+
           <h3 id="assistant-thinking">Thinking</h3>
           <p>
             Many models reason before they answer. What the model thinks appears in the conversation as a part of its
@@ -1060,6 +1093,13 @@ https://shop.example/p/2`}</Code>
             read a lesson before you keep it, and remove a note when the site has changed. Up to 40 notes of 300
             characters.
           </p>
+          <p>
+            The notes live in this browser. To keep them outside it, open <Ui>Memory</Ui> and, under{' '}
+            <Ui>A copy outside the browser</Ui>, press <Ui>Markdown</Ui> (a page to read) or <Ui>Backup (JSON)</Ui>: the
+            file is saved in the <Ui>SiteJanitor</Ui> folder of your Downloads. <Ui>Bring in a backup…</Ui> adds the
+            notes of a backup file to those you have, here or in another browser; nothing is removed and nothing is
+            kept twice.
+          </p>
 
           <h3>Good to know</h3>
           <ul>
@@ -1074,6 +1114,11 @@ https://shop.example/p/2`}</Code>
             <li>
               The conversation is kept only while the panel is open. What should outlast it goes into the{' '}
               <a href="#assistant-memory">memory</a>.
+            </li>
+            <li>
+              Answers are drawn as formatted text: headings, lists, tables, quotes, code and links. A wide table is
+              scrolled sideways inside the answer. A link opens in a new tab; point at it to see its address. HTML in an
+              answer is shown as typed, and pictures are not loaded.
             </li>
             <li>
               Text on a web page, in a screenshot or in a search result can be written to mislead a model. The

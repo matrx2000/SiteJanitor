@@ -114,6 +114,89 @@ export function notesFor(notes: readonly Note[], site: string): Note[] {
   return [...notes.filter((note) => note.site && note.site === here).sort(newestFirst), ...notes.filter((note) => !note.site).sort(newestFirst)];
 }
 
+// ── A copy outside the browser ─────────────────────────────────────────────
+
+/** What a backup file says it is. */
+export const BACKUP_KIND = 'sitejanitor-assistant-memory';
+
+/** A note as a file holds it: without its number, which the notebook it is brought into gives it. */
+export type SavedNote = Pick<Note, 'text' | 'site' | 'added' | 'from'>;
+
+const dayOf = (iso: string) => (/^\d{4}-\d{2}-\d{2}/.exec(iso) ?? [''])[0];
+const oldestFirst = (a: Note, b: Note) => a.id - b.id;
+
+/** The notes as a file that `readBackup` takes back: JSON, oldest note first. */
+export function notesAsBackup(notes: readonly Note[], when: Date = new Date()): string {
+  const saved: SavedNote[] = [...notes].sort(oldestFirst).map(({ text, site, added, from }) => ({ text, site, added, from }));
+  return `${JSON.stringify({ kind: BACKUP_KIND, version: 1, saved: when.toISOString(), notes: saved }, null, 2)}\n`;
+}
+
+/** The notes as a page to read: those for every page first, then site by site. */
+export function notesAsMarkdown(notes: readonly Note[], when: Date = new Date()): string {
+  const line = (note: Note) => {
+    const about = [note.from === 'lesson' ? 'learned from failed tries' : '', dayOf(note.added)].filter(Boolean).join(', ');
+    return `- ${note.text}${about ? ` *(${about})*` : ''}`;
+  };
+  const sites = [...new Set(notes.map((note) => note.site))].sort((a, b) => Number(Boolean(a)) - Number(Boolean(b)) || a.localeCompare(b));
+  const lines = ["# SiteJanitor: the assistant's memory", '', `Saved ${dayOf(when.toISOString())}. ${notes.length} ${notes.length === 1 ? 'note' : 'notes'}.`];
+  for (const site of sites) {
+    lines.push('', `## ${site || 'Every page'}`, '');
+    lines.push(...notes.filter((note) => note.site === site).sort(oldestFirst).map(line));
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+/** The notes in a backup file. Null when the text is not one; what is not a note in it is left out. */
+export function readBackup(text: string): SavedNote[] | null {
+  let given: unknown;
+  try {
+    given = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!given || typeof given !== 'object') return null;
+  const { kind, notes } = given as { kind?: unknown; notes?: unknown };
+  if (kind !== BACKUP_KIND || !Array.isArray(notes)) return null;
+  const saved: SavedNote[] = [];
+  for (const raw of notes) {
+    if (!raw || typeof raw !== 'object') continue;
+    const { text: said, site, added, from } = raw as Record<string, unknown>;
+    const kept = typeof said === 'string' ? tidyNote(said) : '';
+    if (!kept) continue;
+    saved.push({
+      text: kept,
+      site: typeof site === 'string' ? siteOf(site) : '',
+      added: typeof added === 'string' && !Number.isNaN(Date.parse(added)) ? added : '',
+      from: from === 'lesson' ? 'lesson' : 'user',
+    });
+  }
+  return saved;
+}
+
+export interface Merged {
+  book: Notebook;
+  /** Notes that were added. */
+  added: number;
+  /** Notes the notebook held already. */
+  known: number;
+  /** Notes that found no room. */
+  full: number;
+}
+
+/** The notebook with the notes of a backup added to it: what it holds stays, and nothing is kept twice. */
+export function mergeNotes(book: Notebook, saved: readonly SavedNote[]): Merged {
+  const merged: Merged = { book, added: 0, known: 0, full: 0 };
+  for (const note of saved) {
+    const result = addNote(merged.book, note.text, note.site, note.from, note.added ? new Date(note.added) : new Date());
+    if ('book' in result) {
+      merged.book = result.book;
+      merged.added += 1;
+    } else if ('known' in result) merged.known += 1;
+    else if (result.problem === 'full') merged.full += 1;
+  }
+  return merged;
+}
+
 // ── What the model is told ─────────────────────────────────────────────────
 
 /** How the memory works, as the model is told it. Part of its instructions whenever it has a memory. */

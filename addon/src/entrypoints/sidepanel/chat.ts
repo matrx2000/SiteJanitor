@@ -16,6 +16,7 @@ import {
   type Listener,
   LlmError,
   type LlmSettings,
+  readTemperature,
   refusesThinking,
   type Thinking,
   UNKNOWN_THINKING,
@@ -40,12 +41,17 @@ import {
   removeNote,
   runNoteTool,
   siteOf,
+  type Merged,
+  mergeNotes,
+  readBackup,
 } from '@/lib/notes';
+import { permissionsAsText } from '@/lib/permissions';
 import { type Panel, panelState, runTool, TOOLS } from '@/lib/tools';
 import type { AfterAction, Look, ToPage } from '@/lib/types';
 import { AttachError, mediaKind, readAttachment, readShot } from './attach';
 import { passAsLocal } from './bridge';
 import { askToAct, askToOpen, askToRun, cancelAsk, forgetTrust } from './consent';
+import { permissionsNow } from './permissions';
 import type { Peek, Session } from './session';
 
 /**
@@ -83,6 +89,7 @@ export async function loadLlm(): Promise<LlmSettings | null> {
     autoCompact: stored.autoCompact ?? true,
     thinking: stored.thinking ?? '',
     showThinking: stored.showThinking ?? true,
+    temperature: readTemperature(stored.temperature),
   };
 }
 
@@ -295,7 +302,8 @@ function panelFor(session: () => Session, model: ModelFacts): { panel: Panel; fo
       return now;
     },
 
-    // Leaving the page: see lib/web-tools.ts. Neither happens without the user's yes to that one address.
+    // Leaving the page: see lib/web-tools.ts. Neither happens without the user's yes to that one address,
+    // unless they switched that question off themselves in the Settings.
     openTab: async (url, search) => {
       const allowed = await askToOpen(url, search);
       if (!allowed) return 'denied';
@@ -461,9 +469,10 @@ export function useAssistant(s: Session) {
     at.thought = 0;
   }, [change]);
 
-  /** Send to the model, with the amount of thinking that is set, as long as its server takes one. */
+  /** Send to the model, with the temperature and the amount of thinking that are set, the latter as long as its server takes one. */
   const talk = useCallback(
-    async (model: LlmSettings, request: ChatRequest, on: Listener, signal?: AbortSignal) => {
+    async (model: LlmSettings, asked: ChatRequest, on: Listener, signal?: AbortSignal) => {
+      const request = model.temperature === null ? asked : { ...asked, temperature: model.temperature };
       const effort = effortRefused.current ? '' : model.thinking;
       if (!effort) return chat(model, request, on, signal);
       try {
@@ -494,7 +503,8 @@ export function useAssistant(s: Session) {
         return outcome;
       },
       state: (budget) => panelState(panel, budget),
-      remembered: () => memoryAsText(kept.current.notes, store.site(), noteBudget(windowOf())),
+      // With it goes what the user lets the assistant do without asking: its tools say that it is asked.
+      remembered: () => [memoryAsText(kept.current.notes, store.site(), noteBudget(windowOf())), permissionsAsText(permissionsNow())].filter(Boolean).join('\n\n'),
       ...(kept.current.learn
         ? {
             reflect: (turns, signal) =>
@@ -730,6 +740,18 @@ export function useAssistant(s: Session) {
   const forgetAllNotes = useCallback(() => void putBook({ ...kept.current, notes: [] }), [putBook]);
   const setLearn = useCallback((learn: boolean) => void putBook({ ...kept.current, learn }), [putBook]);
 
+  /** Add the notes of a backup file to the memory. Null when the text is no backup. */
+  const importNotes = useCallback(
+    async (text: string): Promise<Merged | null> => {
+      const saved = readBackup(text);
+      if (!saved) return null;
+      const merged = mergeNotes(kept.current, saved);
+      if (merged.added) await putBook(merged.book);
+      return merged;
+    },
+    [putBook],
+  );
+
   /** The user's answer to "should this be remembered?". */
   const answerLesson = useCallback(
     async (line: MemoryLine, keep: boolean) => {
@@ -796,6 +818,17 @@ export function useAssistant(s: Session) {
     [save],
   );
 
+  /** Set the temperature (null: left to the model's program). It holds from the next message on; the conversation stays. */
+  const setTemperature = useCallback((given: number | null) => {
+    const now = current.current.settings;
+    const temperature = readTemperature(given);
+    if (!now || now.temperature === temperature) return;
+    const next = { ...now, temperature };
+    current.current.settings = next;
+    setSettings(next);
+    void browser.storage.local.set({ [KEY]: next });
+  }, []);
+
   /** Whether the model's thinking is shown open as it comes: follows what the user last did with it. */
   const setShowThinking = useCallback(
     (showThinking: boolean) => {
@@ -839,12 +872,14 @@ export function useAssistant(s: Session) {
     remember,
     forgetNote,
     forgetAllNotes,
+    importNotes,
     setLearn,
     answerLesson,
     /** How much the model can be made to think, and the two choices about it: how much, and whether it is shown open. */
     thinks,
     setThinking,
     setShowThinking,
+    setTemperature,
     /** What the model takes besides text, the files waiting to be sent, and why one was turned away. */
     senses,
     pending,

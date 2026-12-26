@@ -4,12 +4,17 @@ import type { Turn } from '../src/lib/conversation';
 import { type ChatRequest, LlmError, type Reply, type WireMessage } from '../src/lib/llm';
 import {
   addNote,
+  BACKUP_KIND,
   emptyNotebook,
   isNoteTool,
   MAX_NOTE_CHARS,
   MAX_NOTES,
   MEMORY_RULES,
   memoryAsText,
+  mergeNotes,
+  notesAsBackup,
+  notesAsMarkdown,
+  readBackup,
   type Note,
   NOTE_TOOLS,
   type Notebook,
@@ -120,6 +125,82 @@ describe('the notebook', () => {
     const { notes } = bookOf(['general, old'], ['for the shop', 'shop.example'], ['for elsewhere', 'other.example'], ['general, new']);
     expect(notesFor(notes, 'www.shop.example').map((note) => note.text)).toEqual(['for the shop', 'general, new', 'general, old']);
     expect(notesFor(notes, '').map((note) => note.text)).toEqual(['general, new', 'general, old']);
+  });
+});
+
+describe('a copy outside the browser', () => {
+  const WHEN = new Date('2026-12-26T10:00:00Z');
+  const filled = (): Notebook => {
+    let book = emptyNotebook();
+    const add = (text: string, site: string, from: Note['from'], day: string) => {
+      const added = addNote(book, text, site, from, new Date(day));
+      if ('book' in added) book = added.book;
+    };
+    add('Prices as plain numbers.', '', 'user', '2026-12-01T08:00:00Z');
+    add('The rows are li.product.', 'shop.example', 'lesson', '2026-12-02T08:00:00Z');
+    add('Dates as YYYY-MM-DD.', '', 'user', '2026-12-03T08:00:00Z');
+    return book;
+  };
+
+  it('writes Markdown to read: every page first, then site by site', () => {
+    expect(notesAsMarkdown(filled().notes, WHEN)).toBe(
+      [
+        "# SiteJanitor: the assistant's memory",
+        '',
+        'Saved 2026-12-26. 3 notes.',
+        '',
+        '## Every page',
+        '',
+        '- Prices as plain numbers. *(2026-12-01)*',
+        '- Dates as YYYY-MM-DD. *(2026-12-03)*',
+        '',
+        '## shop.example',
+        '',
+        '- The rows are li.product. *(learned from failed tries, 2026-12-02)*',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('comes back from a backup as it went in', () => {
+    const book = filled();
+    const saved = readBackup(notesAsBackup(book.notes, WHEN));
+    expect(saved).toEqual(book.notes.map(({ text, site, added, from }) => ({ text, site, added, from })));
+    const merged = mergeNotes(emptyNotebook(), saved!);
+    expect(merged).toMatchObject({ added: 3, known: 0, full: 0 });
+    expect(merged.book.notes).toEqual(book.notes);
+  });
+
+  it('adds to what is there and keeps nothing twice', () => {
+    const book = filled();
+    const mine = addNote(emptyNotebook(), 'prices as plain numbers', '', 'user');
+    if (!('book' in mine)) throw new Error('not added');
+    const merged = mergeNotes(mine.book, readBackup(notesAsBackup(book.notes, WHEN))!);
+    expect(merged).toMatchObject({ added: 2, known: 1, full: 0 });
+    expect(merged.book.notes.map((note) => note.id)).toEqual([1, 2, 3]);
+    expect(merged.book.notes[0]!.text).toBe('prices as plain numbers');
+  });
+
+  it('stops when the memory is full', () => {
+    const many = Array.from({ length: MAX_NOTES + 5 }, (_, at) => ({ text: `Note ${at}`, site: '', added: '', from: 'user' as const }));
+    const merged = mergeNotes(filled(), many);
+    expect(merged.book.notes).toHaveLength(MAX_NOTES);
+    expect(merged).toMatchObject({ added: MAX_NOTES - 3, full: 8 });
+  });
+
+  it('takes only what is a backup, and only what is a note in it', () => {
+    expect(readBackup('not json')).toBeNull();
+    expect(readBackup('[]')).toBeNull();
+    expect(readBackup('{"notes":[{"text":"x"}]}')).toBeNull();
+    expect(readBackup(JSON.stringify({ kind: BACKUP_KIND, notes: 'none' }))).toBeNull();
+    const saved = readBackup(
+      JSON.stringify({ kind: BACKUP_KIND, notes: [{ text: '  two\nlines ', site: 'WWW.Shop.example', added: 'yesterday', from: 'someone' }, { text: '' }, 7, { text: 'x'.repeat(900) }] }),
+    );
+    expect(saved).toEqual([
+      { text: 'two lines', site: 'shop.example', added: '', from: 'user' },
+      { text: expect.any(String), site: '', added: '', from: 'user' },
+    ]);
+    expect(saved![1]!.text.length).toBe(MAX_NOTE_CHARS);
   });
 });
 

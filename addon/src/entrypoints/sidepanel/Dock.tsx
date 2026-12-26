@@ -26,8 +26,9 @@ function load(): Kept {
  * The assistant's place in the panel: below the tabs, in sight together with whichever tab is open.
  * Its bar hides and shows it, and the line above the bar is dragged to give it more or less room.
  * While it is hidden the conversation carries on, and what was typed into the message box stays.
+ * `flag`: a word on the bar for when the assistant does things without asking ("YOLO").
  */
-export function Dock({ busy, asking, children }: { busy: boolean; asking: boolean; children: ReactNode }) {
+export function Dock({ busy, asking, flag, children }: { busy: boolean; asking: boolean; flag: string; children: ReactNode }) {
   const [kept, setKept] = useState<Kept>(load);
   const dock = useRef<HTMLElement>(null);
   const { open, share } = kept;
@@ -91,6 +92,12 @@ export function Dock({ busy, asking, children }: { busy: boolean; asking: boolea
         onClick={() => setKept((was) => ({ ...was, open: !was.open }))}
       >
         <Icon name="chat" /> Assistant
+        {/* Questions are switched off in the Settings: said here, where the assistant is. */}
+        {flag && (
+          <span className="dock-flag" title="The assistant does some things without asking you first. See the Settings tab.">
+            {flag}
+          </span>
+        )}
         {busy && !open && (
           <span className="dock-state" role="status">
             <span className="chat-dot" /> Working…

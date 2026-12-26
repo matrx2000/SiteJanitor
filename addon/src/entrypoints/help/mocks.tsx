@@ -63,11 +63,12 @@ export function MockHeader({ tab = 'extract' }: { tab?: 'extract' | 'clean' | 'l
           <Icon name="help" />
         </span>
       </div>
-      {/* As in a panel of ordinary width: the tabs fit without their icons. */}
+      {/* As in a panel of ordinary width: four tabs fit with short names and without their icons. */}
       <div className="tabs">
-        <button aria-selected={tab === 'extract'}>Extract data</button>
-        <button aria-selected={tab === 'clean'}>Clean page</button>
+        <button aria-selected={tab === 'extract'}>Extract</button>
+        <button aria-selected={tab === 'clean'}>Clean</button>
         <button aria-selected={tab === 'logins'}>Sign-ins</button>
+        <button aria-selected={false}>Settings</button>
       </div>
     </div>
   );

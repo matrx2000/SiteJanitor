@@ -7,6 +7,7 @@ import {
   LlmError,
   normalizeLlmAddress,
   problemOf,
+  readTemperature,
   refusesThinking,
   ReplyBuilder,
   streamedData,
@@ -327,5 +328,34 @@ describe('how much a model thinks', () => {
     expect(refusesThinking(error(500, 'boom'))).toBe(false);
     expect(refusesThinking(error(400, '{"error":{"message":"gemma3 does not support tools"}}'))).toBe(false);
     expect(refusesThinking(new Error('thinking'))).toBe(false);
+  });
+});
+
+describe('temperature', () => {
+  it('is sent only when one is set, zero included', async () => {
+    const sent: Record<string, unknown>[] = [];
+    const fetcher = (async (_address: string, init: RequestInit) => {
+      sent.push(JSON.parse(init.body as string));
+      return streamed([delta({ content: 'Hi.' }, 'stop')]);
+    }) as typeof fetch;
+    const messages = [{ role: 'user' as const, content: 'hi' }];
+    await chat(MODEL, { messages, tools: null }, {}, undefined, fetcher);
+    await chat(MODEL, { messages, tools: null, temperature: 0 }, {}, undefined, fetcher);
+    await chat(MODEL, { messages, tools: null, temperature: 1.3 }, {}, undefined, fetcher);
+    expect(sent[0]).not.toHaveProperty('temperature');
+    expect(sent[1]!.temperature).toBe(0);
+    expect(sent[2]!.temperature).toBe(1.3);
+  });
+
+  it('is kept within what the API takes, and left alone when it is no number', () => {
+    expect(readTemperature(0)).toBe(0);
+    expect(readTemperature(0.7)).toBe(0.7);
+    expect(readTemperature(0.30000000000000004)).toBe(0.3);
+    expect(readTemperature(-1)).toBe(0);
+    expect(readTemperature(5)).toBe(2);
+    expect(readTemperature(undefined)).toBeNull();
+    expect(readTemperature(null)).toBeNull();
+    expect(readTemperature('0.5')).toBeNull();
+    expect(readTemperature(Number.NaN)).toBeNull();
   });
 });

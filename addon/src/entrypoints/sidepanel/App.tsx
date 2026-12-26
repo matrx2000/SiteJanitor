@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { DEFAULT_CLEAN } from '@/lib/clean';
+import { allowed, isYolo } from '@/lib/permissions';
 import type { CleanOptions } from '@/lib/types';
 import { Assistant } from './Assistant';
 import { hasAllSites, openHelp, removeAllSites, requestAllSites } from './bridge';
@@ -13,11 +14,13 @@ import { Extract } from './Extract';
 import { Icon } from './Icon';
 import { Logins } from './Logins';
 import { Logo } from './Logo';
+import { usePermissions } from './permissions';
 import { useRecipes } from './recipes';
 import { useSession } from './session';
+import { Settings } from './Settings';
 
 /** The tabs. The assistant is not one of them: it sits below, in sight together with whichever tab is open. */
-type View = 'extract' | 'clean' | 'logins';
+type View = 'extract' | 'clean' | 'logins' | 'settings';
 
 /** A tab's name, with a shorter one for when the panel is narrow. */
 function TabName({ long, short }: { long: string; short: string }) {
@@ -40,6 +43,8 @@ export function App() {
   const [accessOpen, setAccessOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const asking = useAsking();
+  const permissions = usePermissions();
+  const unasked = allowed(permissions).length;
 
   useEffect(() => {
     void hasAllSites().then(setAllSites);
@@ -134,6 +139,9 @@ export function App() {
             <button role="tab" aria-label="Sign-ins" aria-selected={view === 'logins'} onClick={() => show('logins')}>
               <Icon name={session.recording ? 'record' : 'key'} filled={session.recording} /> <TabName long="Sign-ins" short="Sign-ins" />
             </button>
+            <button role="tab" aria-label="Settings" aria-selected={view === 'settings'} onClick={() => show('settings')}>
+              <Icon name="sliders" /> <TabName long="Settings" short="Settings" />
+            </button>
           </nav>
         )}
       </header>
@@ -141,7 +149,7 @@ export function App() {
       {/* The tab that is open. */}
       <div className="pane">
         {session.connection === 'connecting' && <p className="quiet center">Looking at the page…</p>}
-        {session.connection === 'blocked' && view !== 'logins' && (
+        {session.connection === 'blocked' && view !== 'logins' && view !== 'settings' && (
           // With access to every site already granted, "blocked" can only mean a protected page.
           <Blocked protectedPage={session.protectedPage || allSites} onAllowAll={() => setAccess(true)} />
         )}
@@ -152,10 +160,12 @@ export function App() {
 
         {/* Signing in can lead to a page SiteJanitor may not see: the recording must stay reachable. */}
         {session.connection !== 'connecting' && view === 'logins' && <Logins s={session} notify={setToast} />}
+
+        {session.connection !== 'connecting' && view === 'settings' && <Settings a={assistant} allSites={allSites} setAccess={setAccess} />}
       </div>
 
       {/* The assistant can still answer questions on a page it cannot see, and says how to let it in. */}
-      <Dock busy={assistant.busy !== null} asking={asking}>
+      <Dock busy={assistant.busy !== null} asking={asking} flag={isYolo(permissions) ? 'YOLO' : unasked ? `asks less (${unasked} of 4 off)` : ''}>
         {session.connection !== 'connecting' && <Assistant s={session} a={assistant} />}
       </Dock>
 

@@ -1,7 +1,9 @@
 import { useSyncExternalStore } from 'react';
+import { permissionFor } from '@/lib/permissions';
 import { SEARCH } from '@/lib/web';
 import { originsMissing, requestOrigin, requestOrigins } from './bridge';
 import { Icon } from './Icon';
+import { permissionsNow } from './permissions';
 
 /**
  * Asking before the assistant does something that reaches further than
@@ -20,6 +22,9 @@ import { Icon } from './Icon';
  * wants to do, and you decide. For code and for the mouse you can choose not
  * to be asked again on that site for the rest of the conversation; a search
  * and a new tab are asked about every time.
+ *
+ * The one way round the question is the user's own: in the panel's Settings
+ * they can switch it off for each of these (lib/permissions.ts), and on again.
  */
 
 type Ask =
@@ -52,6 +57,8 @@ interface Reply {
 }
 
 function ask(request: Ask): Promise<Reply> {
+  // The user's own standing permission, from the Settings tab.
+  if (permissionsNow()[permissionFor(request)] === 'allow') return Promise.resolve({ allowed: true });
   const mark = request.kind === 'open' ? null : `${request.kind} on ${request.host}`;
   if (mark && trusted.has(mark)) return Promise.resolve({ allowed: true });
   pending?.settle('no');
@@ -116,7 +123,10 @@ const siteName = (pattern: string) => pattern.split('/')[2] ?? pattern;
 export async function askToOpen(url: string, search = ''): Promise<{ access: boolean } | null> {
   const reply = await ask({ kind: 'open', url, search });
   if (!reply.allowed) return null;
-  return { access: (await reply.access) ?? false };
+  // Without a question there was no click to ask the browser from: the assistant can read the
+  // new page only if SiteJanitor may see that site already.
+  if (reply.access === undefined) return { access: (await originsMissing([url])).length === 0 };
+  return { access: await reply.access };
 }
 
 /** The assistant was stopped: a question still open is answered with no. */

@@ -4,8 +4,9 @@ import { SMALLEST_USEFUL_WINDOW } from '@/lib/compaction';
 import { diagnose } from '@/lib/diagnose';
 import type { SelectionReport } from '@/lib/inspect';
 import { listModels, LlmError, type LlmSettings, normalizeLlmAddress, whereIs } from '@/lib/llm';
-import { MAX_NOTE_CHARS, MAX_NOTES, type Note, siteOf } from '@/lib/notes';
-import { openHelp, passAsLocal, requestOrigin } from './bridge';
+import { exportFileName } from '@/lib/export';
+import { MAX_NOTE_CHARS, MAX_NOTES, type Note, notesAsBackup, notesAsMarkdown, siteOf } from '@/lib/notes';
+import { openHelp, passAsLocal, requestOrigin, saveFile } from './bridge';
 import { type AssistantState, type Busy, DEFAULT_LLM_ADDRESS, explain, type MemoryLine, type Shown, type ShownFile, type ThoughtLine, viewOf } from './chat';
 import { Question } from './consent';
 import { Icon } from './Icon';
@@ -593,7 +594,36 @@ function Memory({ s, a, onDone }: Props & { onDone: () => void }) {
   const [draft, setDraft] = useState('');
   const [here, setHere] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  /** What came of saving the memory to a file, or of bringing one in. */
+  const [filed, setFiled] = useState<string | null>(null);
+  const chooser = useRef<HTMLInputElement>(null);
   const site = siteOf(s.page?.host);
+
+  const saveAs = async (ext: 'md' | 'json') => {
+    const now = new Date();
+    const text = ext === 'md' ? notesAsMarkdown(a.notes, now) : notesAsBackup(a.notes, now);
+    try {
+      setFiled(`Saved to Downloads/${await saveFile(exportFileName('sitejanitor-memory', ext, now), text, ext === 'md' ? 'text/markdown' : 'application/json')}`);
+    } catch {
+      setFiled('The file could not be saved.');
+    }
+  };
+
+  const bringIn = async (file: File | undefined) => {
+    if (!file) return;
+    const merged = await file.text().then(a.importNotes, () => null);
+    if (!merged) return setFiled(`${file.name} is not a memory backup: choose a JSON file that “Backup (JSON)” saved.`);
+    setFiled(
+      [
+        merged.added ? `${merged.added} ${merged.added === 1 ? 'note' : 'notes'} brought in.` : 'Nothing new in this file.',
+        merged.known ? `${merged.known} already here.` : '',
+        merged.full ? `${merged.full} did not fit: the memory holds ${MAX_NOTES} notes.` : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
+    );
+  };
+
   // The notes that hold on the page that is open come first: those the assistant is told right now.
   const told = (note: Note) => !note.site || note.site === site;
   const notes = [...a.notes].sort((x, y) => Number(told(y)) - Number(told(x)) || y.id - x.id);
@@ -678,6 +708,41 @@ function Memory({ s, a, onDone }: Props & { onDone: () => void }) {
           have made the first try work. You are shown the answer and decide whether it is kept.
         </p>
 
+        <div className="stack ruled">
+          <strong>A copy outside the browser</strong>
+          <p className="hint">
+            Save the notes as a file in your Downloads folder: as Markdown to read, or as a backup that can be brought in
+            again, here or in another browser. Bringing one in adds its notes to those you have.
+          </p>
+          <div className="form-buttons">
+            <button type="button" className="btn small" disabled={!a.notes.length} onClick={() => void saveAs('md')}>
+              <Icon name="download" /> Markdown
+            </button>
+            <button type="button" className="btn small" disabled={!a.notes.length} onClick={() => void saveAs('json')}>
+              <Icon name="download" /> Backup (JSON)
+            </button>
+            <button type="button" className="btn small" onClick={() => chooser.current?.click()}>
+              Bring in a backup…
+            </button>
+            <input
+              ref={chooser}
+              type="file"
+              hidden
+              accept=".json,application/json"
+              onChange={(e) => {
+                void bringIn(e.target.files?.[0]);
+                // So that choosing the same file again is noticed.
+                e.target.value = '';
+              }}
+            />
+          </div>
+          {filed && (
+            <p className="hint" role="status">
+              {filed}
+            </p>
+          )}
+        </div>
+
         {a.notes.length > 0 && (
           <button
             className="linkish danger"
@@ -756,7 +821,7 @@ function Setup({ a, onDone, canCancel }: { a: AssistantState; onDone: () => void
     if (!model) return;
     // An amount of thinking belongs to the model it was chosen for.
     const same = saved?.url === url && saved.model === model;
-    await a.save({ url, key: key.trim(), model, window, autoCompact, thinking: same ? saved.thinking : '', showThinking: saved?.showThinking ?? true });
+    await a.save({ url, key: key.trim(), model, window, autoCompact, thinking: same ? saved.thinking : '', showThinking: saved?.showThinking ?? true, temperature: saved?.temperature ?? null });
     onDone();
   };
 
