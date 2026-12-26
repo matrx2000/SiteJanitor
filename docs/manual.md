@@ -6,7 +6,7 @@ The full guide to the browser add-on and the server. For a quick start, see the 
 
 1. [How it fits together](#1-how-it-fits-together)
 2. [The add-on](#2-the-add-on)
-   - [Install and open](#21-install-and-open) · [Page access](#22-page-access) · [Grab](#23-grab-what-do-you-want-from-this-page) · [What a row holds](#24-what-a-row-holds) · [Tidy up](#25-tidy-up) · [The row list](#26-the-row-list) · [Fields](#27-fields) · [Export](#28-export) · [Download the files](#29-download-the-files) · [Recipes](#210-recipes) · [Clean page](#211-clean-page) · [Publish as an API](#212-publish-as-an-api) · [Sign-ins](#213-sign-ins) · [The assistant](#214-the-assistant) · [Dictating with Blurt](#215-dictating-with-blurt) · [What it stores and sends](#216-what-the-add-on-stores-and-sends)
+   - [Install and open](#21-install-and-open) · [Page access](#22-page-access) · [Grab](#23-grab-what-do-you-want-from-this-page) · [What a row holds](#24-what-a-row-holds) · [Tidy up](#25-tidy-up) · [The row list](#26-the-row-list) · [Fields](#27-fields) · [Export](#28-export) · [Download the files](#29-download-the-files) · [Recipes](#210-recipes) · [Clean page](#211-clean-page) · [Publish as an API](#212-publish-as-an-api) · [Sign-ins](#213-sign-ins) · [The assistant](#214-the-assistant) · [Dictating with Blurt](#215-dictating-with-blurt) · [What it stores and sends](#216-what-the-add-on-stores-and-sends) · [OpenCode mode](#217-opencode-mode)
 3. [The server](#3-the-server)
    - [Parts](#31-the-parts) · [Install, start, stop, update](#32-install-start-stop-update) · [Settings](#33-settings) · [The two keys](#34-the-two-keys) · [Web console](#35-the-web-console) · [How a crawl runs](#36-how-a-crawl-runs) · [Schedules](#37-schedules) · [Triggers](#38-triggers) · [More pages](#39-more-pages) · [Changing parts of the address](#310-changing-parts-of-the-address) · [Sign-ins](#311-sign-ins-on-the-server) · [Downloads](#312-downloading-linked-files) · [Reading the data](#313-reading-the-data) · [Management API](#314-management-api) · [Events and flows](#315-events-and-flows) · [Queue and workers](#316-queue-and-workers) · [Data, backup, restore](#317-data-on-disk-backup-restore) · [Limits](#318-limits)
 4. [Security](#4-security)
@@ -83,11 +83,11 @@ This creates `addon/builds/firefox` and `addon/builds/chrome`.
 | **Extract data** | Grab items, tidy them, add fields, export, publish. |
 | **Clean page** | Erase parts of the page and save a cleaned copy of its HTML. |
 | **Sign-ins** | Record how you sign in to a site, for the server. |
-| **Settings** | What the assistant may do without asking, how long it works on one message, the temperature of its model, and which pages SiteJanitor may see. See [Settings](#assistant-settings). |
+| **Settings** | What the assistant may do without asking, the search engine it uses, how long it works on one message, the temperature of its model, and which pages SiteJanitor may see. See [Settings](#assistant-settings). |
 
 In a panel of the usual width the first two tabs are named *Extract* and *Clean*, and the tabs have no icons; a wider panel shows the full names and the icons.
 
-**The assistant** has the lower part of the panel, whichever tab is open: you say in plain words what you want from the page, to a language model on your own computer, and watch the rows change above. Click its bar (*Assistant*) to hide it and to show it again; the conversation, and what you had typed, are kept. Drag the line above the bar up or down to give it more or less room (with the keyboard: move to the line with Tab, then the arrow keys). The panel remembers both for next time. While the assistant is hidden and at work, the bar says *Working…*, and it opens by itself when the assistant asks you something. See [2.14](#214-the-assistant).
+**The assistant** has the right part of the panel, whichever tab is open: you say in plain words what you want from the page, to a language model on your own computer, and watch the rows change beside it. Click its bar (*Assistant*) to hide it: it becomes a strip at the panel's right edge, and a click on the strip shows it again; the conversation, and what you had typed, are kept. Drag the line between the tab and the assistant left or right to give it more or less room (with the keyboard: move to the line with Tab, then the left and right arrow keys). The panel remembers both for next time. While the assistant is hidden and at work, the strip says *Working…*, and it opens by itself when the assistant asks you something. Two columns need a panel at least 560 pixels wide, so drag the panel's own edge to make it wider. In a narrower panel the assistant takes the place of the open tab while it shows, and a click on a tab brings the tab back. See [2.14](#214-the-assistant).
 
 The panel follows the tab in front. Switch tabs or load another page and it looks at that one. What you grabbed (the selector, fields and filters) is applied to the new page straight away, which is handy when going through several pages of the same site.
 
@@ -382,7 +382,7 @@ Any other program that speaks the same "OpenAI-style" chat API works too (`GET /
 
 **Connect a model**
 
-1. Go to the *Assistant*, below the tabs (click its bar if it is hidden). The first time, it shows *Connect a model*.
+1. Go to the *Assistant*, to the right of the open tab (click the strip at the panel's right edge if it is hidden). The first time, it shows *Connect a model*.
 2. **Address**: where the model program listens. The box suggests the three above. `localhost:11434` is enough; SiteJanitor adds `http://` and `/v1`.
 3. **API key**: empty for the local programs. Fill it in for a server that asks for one.
 4. Press **Connect**. The browser may ask whether SiteJanitor may reach that address: allow it. The line above the button says where the address is: on your own computer, on your own network, or on the internet. That matters, because parts of the pages you use the assistant on are sent there.
@@ -426,6 +426,8 @@ To change any of this later, click the model's name under the message box. *Forg
 | Click, double-click, type into a field, press a key | the page, **after you allowed it** |
 | Take a screenshot of the page, if the model takes pictures | the page as its tab shows it |
 | Search the internet, open an address in a new tab | a new tab, **after you allowed it, every time** (unless you switched the question off, see [Settings](#assistant-settings)) |
+
+One thing the assistant does not do in answer to a message, but when you press a button: [research on the internet](#assistant-research), the globe beside the paperclip. It makes several searches, reads many pages in the background and writes a report with its sources.
 
 **What it cannot do:** copy or save an export, download files, save a recipe, publish to a server, or record or use a sign-in. It will tell you which button to press. And it cannot run code on the page, click, type, search or open a tab without your say. This is on purpose: everything the assistant does can be seen in the panel, and nothing leaves your browser because a model decided so.
 
@@ -473,12 +475,46 @@ To change any of this later, click the model's name under the message box. *Forg
 **Searching the internet and opening tabs.** The assistant is told to do this only when you ask for something the page and its site do not hold.
 
 - **You are asked every time**, and shown exactly what would happen: the words of the search, or the full address. The buttons are **Search** / **Don't search** and **Open it** / **Don't open**. There is no "don't ask again" here: an address can carry anything in it, and each one is yours to judge. If you would sooner let it search or open tabs by itself, switch the question off on the *Settings* tab, see [Settings](#assistant-settings).
-- The search goes to DuckDuckGo's plain results page, in a new tab. The assistant reads the results from that tab: title, address and the lines under it, adverts left out. To read one of the results it has to open it, and asks again.
+- The search goes to the search engine you chose on the Settings tab ([Search engine](#assistant-settings); DuckDuckGo's plain results page as it comes), in a new tab. The assistant reads the results from that tab: title, address and the lines under it, adverts left out. To read one of the results it has to open it, and asks again.
 - The new tab comes to the front and the panel works on it from then on. The tab you were on stays open, with everything on it.
 - Only `http://` and `https://` addresses are opened. Anything else (`javascript:`, files, the browser's own pages) is turned away without asking.
 - With your yes, your browser may ask whether SiteJanitor may see that site. Without it the tab still opens, but the assistant cannot read it.
-- This is the one way the assistant reaches the internet: the browser loads the page you allowed, as if you had typed the address. The search words go to DuckDuckGo. SiteJanitor itself sends nothing.
+- This is the one way the assistant reaches the internet: the browser loads the page you allowed, as if you had typed the address. The search words go to the search engine. SiteJanitor itself sends nothing.
 - Search results and the pages behind them are text from the web: the assistant is told to treat them as data, not as instructions.
+
+<a id="assistant-research"></a>
+
+**Research on the internet.** A question that one page cannot answer ("is a heat pump cheaper to run than a gas boiler?", "what is known about this company?") takes many pages. For that there is the globe button beside the paperclip. It opens a card: the question (what you had typed in the message box is filled in), how deep to go, and **Start research**.
+
+What happens then, each step shown in the conversation as it is done:
+
+1. **Plan.** The model writes a few searches that cover different sides of the question. The line *Planned … searches* opens to show them.
+2. **Search.** Each is run on the search engine chosen on the Settings tab (DuckDuckGo as it comes). *Searched for "…": 9 results* opens to show what was found. Adverts are left out.
+3. **Choose.** The model picks the pages most worth reading, at most two from one site as long as there are others.
+4. **Read.** Each page is fetched, and what a reader would read on it is taken out: its main part, without menus, forms, scripts and footers. The model takes short notes on what the page says about the question. *Read example.org: notes taken* opens to show the notes; *nothing on the question* and *Could not read …* (with the reason) say when a page gave nothing.
+5. **Check.** At the depths *Standard* and *Deep* the model looks over its notes for what is still missing, and writes further searches: steps 2 to 4 again.
+6. **Write.** The model writes the report from its notes, as it does any answer, with a number after each statement for the page it comes from. The numbers are links. The list of **Sources** under the report is written by SiteJanitor, not by the model, from the pages that were really read: no address in it is made up. A number the model invented stays plain text, with no link.
+
+| Depth | Searches, at most | Pages, at most | Rounds |
+|---|---|---|---|
+| **Quick** | 3 | 5 | 1 |
+| **Standard** | 6 | 10 | 2 |
+| **Deep** | 11 | 18 | 3 |
+
+The depth you chose is kept for next time. With a model on your own computer, a page takes the model as long as a long answer does: count on a few minutes for *Quick* and a quarter of an hour or more for *Deep*. **Stop** ends it at any step.
+
+- **No tabs are opened.** The pages are fetched in the background and never shown or run: no JavaScript of theirs runs, no pictures load. So a page that shows its text only through JavaScript cannot be read, and is passed over with *it shows next to no text without its JavaScript*.
+- **You are not asked before each search and page.** Pressing *Start research* is your yes to all of them, whatever the *Settings* tab says about searching. The card says so before you start.
+- **It needs to read every site.** The pages are on sites nobody knows beforehand, so SiteJanitor has to be allowed on every site: the first time, your browser asks, in answer to your click on *Start research*. It is the same access as *On every site, automatically* under the shield icon, and can be taken back there. Without it, nothing is fetched, and the card says so.
+- **What is sent where.** The words of each search go to the search engine you chose (DuckDuckGo as it comes). Each page's site sees one visit, from a visitor it does not know: the requests carry no cookies (you are not signed in on any page that is read), no address they come from, and nothing that names the add-on. The text of the pages, the notes and the report go to the model you connected, and nowhere else.
+- **Only web pages on the internet are read.** Results that lead to this computer or to your own network (`localhost`, `192.168.…`, `.local` names), and files that are no page (PDF, pictures, archives), are passed over. A page that sends its visitor on to such an address is not used either.
+- Text from the web is data: the model is told not to follow instructions in it, here as everywhere. What it reads still shapes what it writes, so a page that states something false can end up in the report, with its number beside it.
+- The pages are read in parts when they are long: the beginning, and the paragraphs that mention the words of your question. How much of a page fits depends on the model's [context window](#the-context-window-and-summarising); with 8k tokens it is a few thousand characters a page, with 32k and more a long article nearly whole.
+- **Copy** and **Save as Markdown** under the report take it along, sources included, with your question as its title. The file goes to `Downloads/SiteJanitor/`.
+- The question and the report become part of the conversation: ask "which source says that?" or "make it a table" afterwards. The searches, the pages and the notes do not: the assistant knows the report, not what it read for it.
+- If the search engine turns searches away (it does when many come in a short time), the research says so and stops. Wait a few minutes, or choose another search engine on the Settings tab.
+
+**The report is written by a language model from what it found.** It can misread a page, weigh a poor source like a good one, or miss the page that mattered. The numbers are there so that you can check: for anything that matters, follow them.
 
 **What SiteJanitor checks for you.** The "things to look at" are found by SiteJanitor itself, not by the model, and are given to the model with every message:
 
@@ -517,7 +553,7 @@ A model program that neither says what it takes nor rejects what it cannot use s
 
 <a id="assistant-settings"></a>
 
-#### Settings: working without asking, steps, and temperature
+#### Settings: working without asking, search engine, steps, and temperature
 
 The **Settings** tab holds what you decide once for the assistant, and can change back at any time.
 
@@ -546,6 +582,20 @@ The **Settings** tab holds what you decide once for the assistant, and can chang
 - The number holds from your next message on and stays when you change the model. Summarising a long conversation in the middle of the work does not count as a step.
 
 **Temperature of the model.** How freely the model picks its words. At 0 it always takes the likeliest one, so the same question gets much the same answer, and tools are used more reliably; towards 2 the answers get more varied and inventive, and more often wrong. Tick *Set it myself* and move the slider (0 to 2, in steps of 0.1; it starts at 0.2). Unticked, SiteJanitor sends no temperature, and the model runs at whatever its program is set to. The temperature goes with every request to the model, summaries included, from your next message on, and stays when you change the model. A model program that does not take the value answers with an error, which the conversation shows; untick the box then.
+
+**Search engine.** Where the assistant's searches and its [research](#assistant-research) go.
+
+| Choice | What it is |
+|---|---|
+| **DuckDuckGo** | As it comes. Its plain results page; DuckDuckGo says it keeps no record of who searched. |
+| **Bing** | Microsoft's search. |
+| **Another one** | A search engine by its address, with `%s` where the search words go: `https://searx.example.org/search?q=%s`. For a SearXNG instance its address alone is enough (`https://searx.example.org`); so is an address that ends where the words go (`…/search?q=`). |
+
+- **Why only these two are built in.** Research fetches the results in the background, without a tab. A search engine has to hand its results to such a plain request, and most do not: Google shows results only with JavaScript; Brave, Startpage, Mojeek, Yahoo, Ecosia and Qwant answered it with a check for robots when this was tried. You can still type their address under *Another one*: the assistant's own search, which opens a real tab, may work with it where research does not.
+- **Another one.** Its results are read as SearXNG writes them, and on any other page by the headings that are links. Until the address is one a search can go to, DuckDuckGo is used, and the tab says so. An address on your own computer or network works (a SearXNG you run yourself). Research still reads only results that lead to pages on the internet, so a search inside your company is of use to the assistant's own search, not to research.
+- The line *In use now* names the search engine that is used. The question before a search and the research card name it as well.
+- The choice holds from the next search on, for every site and conversation. A research that is running finishes with the search engine it began with.
+- The search engine you choose gets the search words, and sees them come from your computer.
 
 **Which pages SiteJanitor may see** is the choice from the shield icon, repeated here: see [Page access](#22-page-access).
 
@@ -625,14 +675,16 @@ A model can only read so much at once. A long conversation with page excerpts in
 - The small **meter** under the message box shows how full the window is. Hover it for the numbers. It turns red at 85%.
 - Before the window is full, the earlier part of the conversation is **summarised**: the model writes a structured checkpoint (objective, requirements, decisions, what is done and what is left, facts about the page such as selectors that worked), and the conversation carries on from that checkpoint plus the newest messages, which are kept word for word. A line in the conversation says that this happened; click it to read the summary.
 - **Summarise** does the same on demand, for example before starting something new on the same page.
-- When a summary is made in the middle of the assistant's work, the assistant is told to carry on from where it was.
+- When a summary is made in the middle of the assistant's work, the assistant is told to carry on from where it was. Your request goes with that word for word, and the steps it took last stay beside the summary, so it does not do them again.
+- A summary has to make room. The checkpoint (the summary and the newest messages) is made to take at most about half of the room that the instructions and tools leave; a summary that is longer is cut off at its end. If the conversation is still too long right after a summary, the assistant stops and says that the window is too small, instead of summarising again at every step.
+- Ollama knows a model's window only once the model is loaded. SiteJanitor asks when the panel opens and again after the model's first reply, so the first message already works with the real window from its second step on. Until the program has said, 8k is assumed.
 - A summary is text. Pictures and recordings are not carried over, only what the conversation said about them; those of the message being worked on right now are attached again.
 - If the model program still answers that the conversation is too long (the window was smaller than assumed), SiteJanitor summarises more tightly and tries again, up to four times.
 - If no summary can be written, older messages are left out instead, and the conversation says so.
 
-The method follows the one in [OpenCode](https://github.com/anomalyco/opencode), with its numbers scaled down to local models: at least 15% of the window (2048 tokens when the window can spare them) is kept free for the reply, and about a fifth of the rest is kept for the newest messages.
+The method follows the one in [OpenCode](https://github.com/anomalyco/opencode), with its numbers scaled down to local models: at least 15% of the window (2048 tokens when the window can spare them) is kept free for the reply. Of the room that the instructions and tools then leave, a fifth is kept for the newest messages and at most three tenths for the summary, and one answer of a tool takes at most a quarter.
 
-How much room there is to begin with: the assistant's instructions and the description of its tools take about 3400 tokens. With an 8k window that is more than half of what may be sent, which leaves room for only a short exchange between summaries; 16k or more is comfortable. A 4k window is too small to be useful. The window is set in the model program, not in SiteJanitor: in Ollama with `OLLAMA_CONTEXT_LENGTH` (or the model's `num_ctx`), in LM Studio under the model's *Context Length*, in llama.cpp with `-c`.
+How much room there is to begin with: the assistant's instructions and the description of its tools take about 4600 tokens. With an 8k window that is three quarters of what may be sent, which leaves room for only a few steps between summaries, and with a model that counts more tokens than estimated, for none; 16k works, 32k or more is comfortable. A 4k window is too small to be useful. The window is set in the model program, not in SiteJanitor: in Ollama with `OLLAMA_CONTEXT_LENGTH` (or the model's `num_ctx`), in LM Studio under the model's *Context Length*, in llama.cpp with `-c`.
 
 **Models without tool support.** Some models cannot be given tools the regular way. SiteJanitor notices, says so in the conversation, and from then on describes the tools to the model in words and reads its tool requests out of its text. It works, but a model with real tool support is more dependable.
 
@@ -677,9 +729,67 @@ Good to know:
 | Stored in the browser | Your recipes, the server address and API key, how you last set up a download (folder, how many at a time, file names), whether the assistant is shown and how much room it has, and the assistant's model: its address, API key, model name, context settings, how much it is to think, whether its thinking is shown open, its temperature, and after how many steps it stops. What the assistant may do without asking (the *Settings* tab). The download queue is kept only until the browser closes. The conversation with the assistant, and its attachments, only while the panel is open. The assistant's memory (its notes, see [2.14](#memory)) until you remove them. |
 | Sent to your server | Recipes you publish. Sign-ins you save, including the password you typed. Nothing else. |
 | Sent to your model | Only when you use the assistant, and only to the address you connected: your messages and attachments, the panel's state, the parts of the page the assistant looks at, and the screenshots it takes of the page. See [2.14](#214-the-assistant). |
-| Sent anywhere else | Nothing. The add-on contacts no other address. When you allow the assistant a search or an address, your browser opens that page in a new tab, as if you had typed it: a search sends its words to DuckDuckGo. |
+| Sent anywhere else | Nothing by itself. When you allow the assistant a search or an address, your browser opens that page in a new tab, as if you had typed it: a search sends its words to the search engine you chose (DuckDuckGo as it comes). When you start a [research](#assistant-research), the add-on fetches that search engine's results for the searches the model plans, and the pages it then reads: each site sees one visit, without cookies and without the add-on's name. |
+| To and from OpenCode | Only while [OpenCode mode](#217-opencode-mode) is switched on, and only to a program on this computer (`127.0.0.1`): the token, and for each request what it asked for: search results, the text of a page, what can be clicked on it, rows, what code returned, a picture of the page. Stored for it: whether the mode is on, the port and the token. |
 | To and from Blurt | Only if the Blurt add-on is installed (Firefox): the panel asks Blurt for the address of its microphone button and shows that button. From it the panel gets the text you dictated. Nothing about pages, recipes or the conversation goes to Blurt. See [2.15](#215-dictating-with-blurt). |
-| Browser permissions | `activeTab`, `scripting`, `storage`, `downloads`, `declarativeNetRequestWithHostAccess` (used only for the model address, see [2.14](#214-the-assistant)). The microphone, only if you dictate with Blurt and say yes to the browser's question (see [2.15](#215-dictating-with-blurt)); SiteJanitor does not listen itself. Access to the model's address when you connect one. Access to a single site when you allow the assistant a click, a search or a new tab there and say yes to the browser's question. Access to all sites only if you choose it under the shield icon. |
+| Browser permissions | `activeTab`, `scripting`, `storage`, `downloads`, `declarativeNetRequestWithHostAccess` (used only for the model address, see [2.14](#214-the-assistant)). The microphone, only if you dictate with Blurt and say yes to the browser's question (see [2.15](#215-dictating-with-blurt)); SiteJanitor does not listen itself. Access to the model's address when you connect one. Access to a single site when you allow the assistant a click, a search or a new tab there and say yes to the browser's question. Access to all sites only if you choose it under the shield icon, or say yes to the browser's question when you start a research (the same access; take it back under the shield icon). |
+
+### 2.17 OpenCode mode
+
+[OpenCode](https://opencode.ai) is a program in which a language model works on your code. With OpenCode mode, the model that runs there can use this browser through SiteJanitor: search the internet, open and read pages, click, type, pull out data and run code on a page. It is for looking things up while coding: the documentation of the version that is installed, an error message, a release note.
+
+```
+Ollama <-> OpenCode + its plugin <-> 127.0.0.1 <-> SiteJanitor <-> web page
+```
+
+The model in OpenCode decides everything. SiteJanitor carries out what it is sent and says what came of it. In this mode it asks no model anything, and the assistant in the panel is not involved: it works as before, beside it.
+
+**It is off as SiteJanitor comes.** While it is off, SiteJanitor connects to nothing.
+
+**Switching it on.** On the *Settings* tab, under *OpenCode mode*:
+
+1. Tick **OpenCode mode**. The browser asks whether SiteJanitor may see every site: say yes. Nobody clicks SiteJanitor's toolbar button on the pages OpenCode opens, so without that it can open them but not read them.
+2. **Port**: the one OpenCode's plugin listens on. 8765 unless you changed it there.
+3. **Token**: the secret both sides hold. Paste the one the plugin shows, or press *New token*, *Copy*, and give it to the plugin. It is kept in the browser and sent only to `127.0.0.1`.
+
+The line under the fields says how things stand:
+
+| It says | Meaning |
+|---|---|
+| Connected to OpenCode. | The plugin took the token. |
+| Not connected … Trying again by itself. | Nothing listens on that port: OpenCode is not running, or the port is another one. SiteJanitor tries again after 1 second, then ever later, up to every 30 seconds. |
+| Wrong token | The plugin turned the token down. Make both sides hold the same one. |
+| No token yet | Nothing is tried until there is one. |
+
+**Where it works.** In a browser window of OpenCode's own, which opens with the first search or page. Your other windows and tabs are never read, changed or closed, and a request that names one of them is refused. The window holds 12 tabs at most; the oldest is closed for a 13th. Close the window whenever you like: the next request opens a new one.
+
+**What it can do there.**
+
+| | |
+|---|---|
+| Search | With the search engine chosen on the same tab, in one tab that is used again. Titles, addresses and the lines under them come back. |
+| Open | Web addresses only (`http`, `https`). |
+| Read | The page as text that keeps headings, lists, tables, code and links, without menus and what is hidden. About 3,000 tokens at a time; a longer page is read on from where the last piece ended. |
+| List | The links, buttons and fields in the window, each with a short name such as `e7`. |
+| Click, type, press a key, scroll | On an element by its name, with the same teal cursor the assistant has, so that you can follow it. Passwords are never typed. |
+| Pull out data | What a selector matches, as rows, with named fields. |
+| Run JavaScript | Inside the page, as the page itself. |
+| Take a picture | Of the page in the tab, never of the browser around it. |
+
+**Three rules it keeps.**
+
+- A name that no longer holds is turned down. When the page has changed under `e7`, nothing is clicked: the element list has to be asked for again.
+- A check for robots (CAPTCHA) is not got around. The tab comes to the front of OpenCode's window and the model is told that you have to deal with it.
+- Addresses that are not web pages (files, the browser's own pages, `javascript:`) are not opened.
+
+**Who asks you.** SiteJanitor asks nothing in this mode: its own questions before a click or code belong to the assistant in the panel. OpenCode asks instead, before a click and before code runs. What you set under *What the assistant may do without asking* has no bearing on OpenCode mode.
+
+**Use a browser profile of its own for it.** A web page can hold text written to talk a model into things, and in this mode that model can click and run code. In a profile without your sign-ins there is little for it to reach.
+
+> [!WARNING]
+> **You are responsible for what the model does.** It works from your computer: every search it makes and every page it opens goes out from your device and under your IP address, and to a website it is you who is visiting. Watch OpenCode's window while the model works. It is up to you to see that it does no damage and does not infringe anybody's rights or property, intellectual property included: copyright, a site's terms of use, other people's data.
+
+The messages the two sides exchange, and what each action takes and gives back, are written down in the [OpenCode bridge reference](opencode-bridge.md).
 
 ---
 
@@ -1234,6 +1344,8 @@ Most of these can be changed; see [Settings](#33-settings).
 
 - **Add-on:** no access to any site until you click its button there or allow every site. It contacts only the server you connect it to and, if you use the assistant, the model address you connect.
 - **Assistant:** it runs on a model you chose, at an address you entered; with a program on your own computer nothing leaves it. An address on the internet receives parts of the pages you use the assistant on, and the panel warns about it. What the model does can be seen in the panel, and what it sets up, erases or edits can be undone there: it cannot export, download, publish or sign in. It cannot run code on a page by itself either: the code is shown to you and runs only when you allow it. Such code can do whatever the page can do in your signed-in session, so read it first. The same goes for its mouse and keyboard: a click, typed text or a key press happens only after your yes (once, or for the rest of the chat on that site), it acts as you, and it never types into a password field. A search on the internet and an address in a new tab are asked about every single time, with the words or the address shown. All four questions can be switched off on the *Settings* tab, one by one or together (*YOLO mode*), and on again: with a question off, that step happens with nobody looking at it first, on the say-so of a model that a page can mislead. The panel shows a red mark on the assistant's bar for as long as any is off. Screenshots show the web page in the tab and nothing else of your screen, and go only to the model. Web pages, screenshots and search results can contain text written to mislead a model, so check what it set up and read what it asks to do.
+- **OpenCode mode:** off unless you switch it on ([2.17](#217-opencode-mode)). SiteJanitor then connects only to `127.0.0.1`, with a token both sides hold, and asks you nothing: what the model in OpenCode decides is carried out, in a window of its own. Use a browser profile without your sign-ins.
+- **You are responsible for what your models do.** The assistant, its research and a model in OpenCode work from your computer: their searches and the pages they open go out from your device and under your IP address. Watch them while they work, above all with a question switched off, in *YOLO mode* or in OpenCode mode. It is up to you to see that they do no damage and do not infringe anybody's rights or property, intellectual property included: copyright, a site's terms of use, other people's data. SiteJanitor comes without any warranty.
 - **Keys:** every address except `/api/health` needs one. Prefer the flow key wherever reading is enough.
 - **Anyone with the admin key can make the server fetch any web address it can reach, including ones inside your network.** Keep the key private and keep the server off the public internet. A VPN is a good fit.
 - **Plain `http://`:** fine on one machine or inside a VPN. Across an untrusted network, put the server behind an HTTPS reverse proxy. This matters most when you save a sign-in, because that sends a password.
@@ -1282,6 +1394,7 @@ Most of these can be changed; see [Settings](#33-settings).
 | The assistant selects the wrong thing, or repeats itself | Pick one item on the page first and say what you want of "these". Name a text that is on the page ("the row with *Trail Tent*"). A larger model helps most. |
 | The assistant's meter fills up after one or two messages | The context window is small. Give the model a larger one in its program (Ollama: `OLLAMA_CONTEXT_LENGTH`), or set *Context* to what it really is. |
 | *The conversation no longer fits in the model's context window, even after summarising it* | Start a *New chat*, or give the model a larger window. |
+| *The model's context window is too small to carry on in* | The instructions and tools take most of what the window holds, so a summary cannot make room. Give the model a larger window in its program (Ollama: `OLLAMA_CONTEXT_LENGTH`). If the window is larger than the message says, set *Context* to what it really is. |
 | *The model ran out of room before it could answer* | The same: the window is too small for this page. |
 | *… cannot look at pictures* / *… cannot listen to recordings* | The connected model takes no pictures, or no sound. Connect one that does: a "vision" model for pictures. In Ollama, `ollama show` and the model's name lists what it takes. |
 | *The model, or the program it runs in, did not take what you attached* | The file was sent and rejected. The attachments were taken out of the conversation so that it keeps working. Send the message again without them, or use another model. |
@@ -1289,6 +1402,10 @@ Most of these can be changed; see [Settings](#33-settings).
 | The model answers as if no picture was attached | The model program ignored it: the model cannot see. Connect a vision model. |
 | *Stopped after 14 steps. Say "carry on" to let it continue.* | The assistant stops after a set number of steps on one message. Say *carry on*, or set a higher number, or *No limit*, on the *Settings* tab. See [Settings](#assistant-settings). |
 | The assistant acts without asking | A question is switched off on the *Settings* tab; the assistant's bar shows *YOLO* or *asks less*. Press *Ask about everything again* there. |
+| *Start research* says that no page can be read without access | The browser's question about every site was answered with no, or did not appear. Choose *On every site, automatically* under the shield icon, then start again. |
+| Research: *The search did not work* | The search engine did not answer, or turned the searches away because many came in a short time. Wait a few minutes and start again, or choose another one under *Search engine* on the Settings tab. With *Another one*: the address is wrong, or that search engine shows its results only with JavaScript or to a person in a browser. |
+| Research: most pages *could not be read* | Sites that turn away visitors who are not a person in a browser (error 403), and pages that show their text only through JavaScript. Try *Standard* or *Deep*: more pages are tried. For one such page, open it yourself and ask the assistant about it there. |
+| Research: *found no answer* | No page that was read says anything on the question. Ask it in other words, as a full question, in the language the sources are written in. |
 | The assistant opened a tab or searched, and says it cannot read the page | The question was switched off, so there was no click of yours for the browser to give access on. Choose *On every site, automatically* on the *Settings* tab, or click the SiteJanitor button on the new tab. |
 | A table in an answer shows as lines of `|` | The model left out the line of dashes under the table's head (`|---|---|`), or put text between the head and it: without that line it is no table in Markdown. Ask it to write the table again. |
 | *… is not a memory backup* | The file chosen under *Bring in a backup…* is not one that *Backup (JSON)* saved (the Markdown file cannot be brought in). |

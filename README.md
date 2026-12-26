@@ -1,6 +1,42 @@
-# SiteJanitor
+<p align="center">
+  <img src="addon/public/icon/128.png" width="112" height="112" alt="The SiteJanitor icon: a bucket and a broom">
+</p>
 
-Pull clean data out of messy web pages, and turn it into an API that stays fresh.
+<h1 align="center">SiteJanitor</h1>
+
+<p align="center">
+  <strong>Pull clean data out of messy web pages, and turn it into an API that stays fresh.</strong>
+</p>
+
+<p align="center">
+  A browser add-on that grabs, tidies and exports what a page holds,<br>
+  a server of your own that keeps the data up to date,<br>
+  and an assistant that runs on a language model on your own computer.
+</p>
+
+<p align="center">
+  <a href="#1-install-the-add-on"><strong>Quick start</strong></a> &nbsp;·&nbsp;
+  <a href="docs/manual.md"><strong>Manual</strong></a> &nbsp;·&nbsp;
+  <a href="docs/use-cases.md"><strong>Use cases</strong></a> &nbsp;·&nbsp;
+  <a href="server/nodered/README.md"><strong>Node-RED guide</strong></a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Firefox-140%2B-0d9488?logo=firefoxbrowser&logoColor=white" alt="Firefox 140 or newer">
+  <img src="https://img.shields.io/badge/Chrome%20%C2%B7%20Edge-116%2B-0d9488?logo=googlechrome&logoColor=white" alt="Chrome and Edge 116 or newer">
+  <img src="https://img.shields.io/badge/add--on-Manifest%20V3-334155" alt="Manifest V3 add-on">
+  <img src="https://img.shields.io/badge/server-Django%20%C2%B7%20PostgreSQL%20%C2%B7%20Docker-334155" alt="Server: Django, PostgreSQL, Docker">
+  <img src="https://img.shields.io/badge/assistant-runs%20on%20your%20own%20computer-334155" alt="The assistant runs on your own computer">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-0d9488" alt="Licence: MIT"></a>
+</p>
+
+---
+
+> [!WARNING]
+> **You are responsible for what your models do.**
+> The assistant, its research, and a model in OpenCode that uses the browser through SiteJanitor all work from your computer. Every search they make and every page they open goes out from your device and under your IP address: to a website, it is you who is visiting.
+>
+> Watch what they do while they work, and above all when you have let them work without asking. It is up to you to see that they do no damage and do not infringe anybody's rights or property, intellectual property included: copyright, a site's terms of use, other people's data. The authors of SiteJanitor do not answer for what a model does with it, and the software comes [without any warranty](LICENSE).
 
 SiteJanitor has two parts:
 
@@ -12,7 +48,7 @@ SiteJanitor has two parts:
 
 The add-on works on its own. The server is only needed for "Publish as an API". The assistant needs neither the server nor the internet, only a model program such as Ollama on your computer.
 
-This page is the quick start. The [manual](docs/manual.md) explains every control and setting, and the [use cases](docs/use-cases.md) walk through 26 worked examples.
+This page is the quick start. The [manual](docs/manual.md) explains every control and setting, and the [use cases](docs/use-cases.md) walk through 28 worked examples.
 
 ```
 SiteJanitor/
@@ -119,7 +155,7 @@ It stays installed across restarts, and nothing needs signing. After a rebuild, 
 6. **Download the files** (optional): when the rows link to PDFs, videos or other files, *Set up* a queue instead of clicking each one. Choose a folder inside Downloads, and whether the files come *All at once*, *A few at a time* or *One by one*. The queue keeps going with the panel closed. Details and limits: [manual](docs/manual.md#29-download-the-files).
 7. **Clean page** tab: erase elements by clicking them, stop the page's JavaScript, and save a cleaned copy of the page's HTML.
 8. **Sign-ins** tab: record how you sign in to a site, so the server can read pages that need an account. See [Pages that need a sign-in](#pages-that-need-a-sign-in).
-9. **Assistant** (optional), below the tabs: say what you want in plain words, and a language model on your own computer sets up the grab, the fields and the filters for you. See [The assistant](#the-assistant) below.
+9. **Assistant** (optional), to the right of the open tab: say what you want in plain words, and a language model on your own computer sets up the grab, the fields and the filters for you. See [The assistant](#the-assistant) below.
 
 *Save as recipe* remembers a setup for next time, fields included.
 
@@ -144,7 +180,7 @@ SiteJanitor can only see a page after you click its toolbar button on that page.
 
 ### The assistant
 
-The *Assistant* sits below the tabs, so you see it together with whichever tab is open: the rows change above while you talk to it below. Click its bar to hide or show it, and drag the line above the bar to give it more or less room. It is a conversation about the page in front of you, with a language model that runs on your own computer. SiteJanitor has none built in and uses no internet service: you connect a model program.
+The *Assistant* stands to the right of the open tab, so you see it together with whichever tab is open: the rows change on the left while you talk to it on the right. Click its bar to hide it and the strip at the panel's right edge to show it again, and drag the line between the two to give it more or less room. Make the panel wide enough for both: below 560 pixels there is no room for two columns, and the assistant takes the place of the open tab while it shows. It is a conversation about the page in front of you, with a language model that runs on your own computer. SiteJanitor has none built in and uses no internet service: you connect a model program.
 
 1. Install [Ollama](https://ollama.com) (or LM Studio, or llama.cpp) and download a model that can use tools, for example `ollama pull` and the model's name.
 2. Go to the **Assistant**, in the lower part of the panel. The address is filled in for Ollama (`http://localhost:11434`; LM Studio: `http://localhost:1234`, llama.cpp: `http://localhost:8080`). Press **Connect**, allow the browser's question, choose the model, press **Use this model**.
@@ -156,16 +192,23 @@ The *Assistant* sits below the tabs, so you see it together with whichever tab i
 | **What it can do** | Look at the page, try selectors, select items, add and change fields, set *Keep* and *Drop*, erase parts of the page. It can also change the page itself, as it is loaded in your browser: edit its HTML, stop its JavaScript, and run code of its own inside the page. Every step is listed in the conversation and appears at once. What it sets up in the panel, erases or edits can be undone there; a stop of the JavaScript and code that has run are undone by reloading the page. |
 | **Mouse and keyboard** | The assistant has a cursor of its own on the page: a teal arrow that glides to where it goes, so that you can follow it. It points at what it means (a ring is drawn around it), scrolls, and goes back a page without asking. Before it clicks, types or presses a key, the arrow is already where it would act and you are asked: *Allow*, *Allow, and don't ask again in this chat* (for this site), or *Don't allow*. It never types into password fields. After your *Allow*, the browser may ask whether SiteJanitor may see that site: the access its toolbar button gives ends when a click opens another page. |
 | **Screenshots** | A model that takes pictures (a "vision" model) can look at the page as you see it. The picture is of the web page in the tab only: not of the browser's toolbars, the SiteJanitor panel, other tabs or your desktop. It goes to the model you connected, like everything else the assistant reads. Browsers allow such a picture only on a page where you clicked the SiteJanitor button, or when you chose *On every site, automatically* under the shield: choose that when the assistant is to look at pages it opens itself. |
-| **Search and new tabs** | When you ask for something the page does not hold, the assistant can search the internet (DuckDuckGo) or open an address in a new tab. You are shown the search words or the address and asked **every time**; there is no "don't ask again" for these. |
-| **Settings** | The *Settings* tab is where you let it work without asking: one switch each for running code, mouse and keyboard, searching, and opening tabs (*Ask me* / *Don't ask*), and **YOLO mode** for all four. Switching YOLO off brings back what was set before; *Ask about everything again* brings back every question. A red mark on the assistant's bar shows while any question is off, and every step still appears in the conversation. The same tab sets after how many **steps** on one message the assistant stops (14 as it comes, up to 500, or *No limit*: until it is done or you press *Stop*) and the model's **temperature** (0 steady to 2 varied; unticked, the model program's own). |
+| **Search and new tabs** | When you ask for something the page does not hold, the assistant can search the internet (with the search engine chosen on the *Settings* tab; DuckDuckGo as it comes) or open an address in a new tab. You are shown the search words or the address and asked **every time**; there is no "don't ask again" for these. |
+| **Research** | The globe button beside the paperclip researches a question on the internet: the model plans several searches (run on the search engine chosen on the *Settings* tab), picks the pages worth reading, reads them, takes notes on each, looks for what is still missing, and writes a report in which every statement carries the number of its source. Three depths: *Quick* (3 searches, 5 pages), *Standard* (6, 10) and *Deep* (11, 18). No tabs are opened: the pages are fetched in the background as a visitor who is not signed in, and never run. It needs access to every site (the browser asks when you start) and does not ask before each search and page. The list of sources is written by SiteJanitor from the pages that were really read. *Copy* and *Save as Markdown* take the report along. |
+| **Settings** | The *Settings* tab is where you let it work without asking: one switch each for running code, mouse and keyboard, searching, and opening tabs (*Ask me* / *Don't ask*), and **YOLO mode** for all four. Switching YOLO off brings back what was set before; *Ask about everything again* brings back every question. A red mark on the assistant's bar shows while any question is off, and every step still appears in the conversation. The same tab sets after how many **steps** on one message the assistant stops (14 as it comes, up to 500, or *No limit*: until it is done or you press *Stop*) and the model's **temperature** (0 steady to 2 varied; unticked, the model program's own). It also holds the **search engine** for the assistant's searches and for research: DuckDuckGo (as it comes), Bing, or another one by its address, such as a SearXNG instance of your own. |
 | **What it cannot do** | Export, download, publish or use a sign-in: it tells you which button to press. It cannot run code on the page, click, type, search or open a tab by itself: you are shown what it wants to do, and it happens only when you allow it, unless you switched that question off on the *Settings* tab. |
 | **Pictures and recordings** | Attach them with the paperclip, by pasting or by dropping: a marked-up screenshot, or a voice memo with your request. Models that cannot see or hear are handled safely: the file is turned away before it is sent when the model program says what the model takes (Ollama, llama.cpp), and otherwise taken out of the conversation again if it is rejected. |
 | **Long conversations** | A model can read only so much at once. Before that is full, the earlier part of the conversation is summarised by the model and the conversation carries on from the summary. The meter under the message box shows how full it is. |
 | **Thinking** | What a reasoning model thinks before it answers is shown in the conversation as a part of its own, written as it comes, which you can hide and show. *Thinking: …* under the message box sets how much the model thinks: Ollama lists the amounts each model takes (off, low, high, …) and those are offered; for other model programs the usual ones are. |
 | **Memory** | Say "remember that …" and the assistant keeps a note for later conversations: how you want things done, or how a site is built (kept for that site only). The notes are stored in the browser and given to whichever model you connect. When it only got something right after several failed tries, it analyses what went wrong and asks whether to remember the lesson; nothing is kept without your click. **Memory** under the message box lists and removes notes, saves them to a file outside the browser (Markdown to read, or a JSON backup), and brings a backup in again. |
-| **Privacy** | What the assistant reads of a page, screenshots included, goes to the address you connected, and nowhere else. With a model on your own computer, nothing leaves it. The one exception is a search or an address you allowed: the browser then opens that page, as if you had typed it yourself. |
+| **Privacy** | What the assistant reads of a page, screenshots included, goes to the address you connected, and nowhere else. With a model on your own computer, nothing leaves it. The exceptions are a search or an address you allowed (the browser then opens that page, as if you had typed it yourself) and a research you started: its searches go to the search engine you chose (DuckDuckGo as it comes) and each page it reads sees one visit, without cookies. |
 
 A small local model makes mistakes: check the rows. Everything else is in the [manual](docs/manual.md#214-the-assistant).
+
+### OpenCode mode
+
+For those who code with [OpenCode](https://opencode.ai): the model that runs there can use this browser through SiteJanitor to search, open and read pages, click, type, pull out data and run code on a page. SiteJanitor then connects to OpenCode's plugin on this computer (`127.0.0.1`, and nothing else) and carries out what it is sent, in a browser window of its own that leaves your other tabs alone. It is **off** as SiteJanitor comes; switch it on under *OpenCode mode* on the *Settings* tab, with the port and a token both sides hold. The assistant in the panel works as before, beside it.
+
+SiteJanitor asks you nothing in this mode: OpenCode does, before a click or code. Use a browser profile without your sign-ins for it, and keep an eye on what the model does there: it works from your device and under your IP address, and what it does is yours to answer for. Details: [manual](docs/manual.md#217-opencode-mode); the messages for whoever writes the plugin: [OpenCode bridge reference](docs/opencode-bridge.md).
 
 ### Dictating instead of typing (Firefox, with Blurt)
 
@@ -396,6 +439,8 @@ A recipe (`PUT /api/apis/<name>`) may also carry `fields`, `params` (the default
 
 - **Add-on**: no access to any site until you click its button there. It never contacts the network except the SiteJanitor server you connect it to and, if you use the assistant, the model address you connect.
 - **Assistant**: the model runs where you point it. An address on the internet would receive parts of the pages you use the assistant on; the panel says which kind of address it is. What the model does is listed in the panel, and what it sets up, erases or edits there can be undone. Code it wants to run on the page is shown to you first and runs only when you allow it: such code can do whatever the page itself can do, in your signed-in session, so read it before you press *Run it*. The same holds for its mouse and keyboard: a click, typed text or a key press happens only after you allowed it (once, or for the rest of the chat on that site), it acts as you with everything you are signed in to, and passwords are never typed. A search on the internet and an address in a new tab are asked about every single time, with the search words or the address shown. On the *Settings* tab you can switch each of these questions off, or all of them (*YOLO mode*), and on again. With a question off, that step happens with nobody looking at it first, on the say-so of a model that a page can mislead, so use it on sites you trust and for work you are watching; a red mark on the assistant's bar shows for as long as any question is off. Screenshots show the web page in the tab and nothing else of your screen, and go only to the model. Web pages, screenshots and search results can contain text meant to mislead a model, so check what it set up and read what it asks to do.
+- **OpenCode mode**: off unless you switch it on. Then SiteJanitor connects only to `127.0.0.1`, with a token both sides hold, works in a window of its own, opens only `http` and `https` addresses, never types into a password field or lists what one holds, and does not get around a check for robots. It asks you nothing in this mode: what the model in OpenCode decides is carried out, and OpenCode is where you are asked. Use a browser profile without your sign-ins.
+- **Your responsibility**: the assistant and a model in OpenCode act from your device and under your IP address. Watch what they do; seeing that they do no damage and infringe nobody's rights or intellectual property is up to you (see the warning at the top of this page).
 - **API key**: required for every server endpoint except `/api/health`. Generated on first start, or set `SITEJANITOR_API_KEY` in `.env`.
 - **Flow key**: a second, weaker key for Node-RED and read-only programs. It cannot change, delete or run an API, and it cannot see or change sign-ins. Node-RED is never given the admin key.
 - **Sign-ins**: the passwords are encrypted with a secret that is kept apart from the database, in `data/state/login-key.txt` (or `SITEJANITOR_LOGIN_SECRET`). They are never sent back. The signed-in sessions in `data/state/sessions/` are as good as the password while they last: protect the `data/state` folder like a password file.
@@ -436,7 +481,7 @@ The icon is one drawing, `addon/public/icon/icon.svg`. `npm run icons` makes the
 | `src/lib/` | Plain logic with no browser APIs: selectors, extraction, fields, filters, export, HTML cleaning. Unit tested. |
 | `src/lib/` (assistant) | `llm.ts` talks to the model program (OpenAI-style chat API). `agent.ts` is the harness: instructions, the loop of model replies and tool calls. `tools.ts` are the tools the model gets, `inspect.ts` what they read from the page, `diagnose.ts` the findings about a selection. `page-tools.ts` are the tools that change the page itself: `page-edit.ts` holds the HTML edits and what is read of the page's scripts, `page-script.ts` the code that is carried into the page's own world to run a script or to stop the page's JavaScript. `pointer-tools.ts` are the tools for the assistant's mouse, keyboard and screenshots, and `pointer.ts` what they do inside the page: aiming at an element or a place, the clicks, typing, keys and scrolling, and the cursor that is drawn. `web-tools.ts` are the search and the new tab, `web.ts` the addresses that may be opened and how a page of search results is read. `conversation.ts` and `compaction.ts` keep the conversation inside the model's context window by summarising it. `attachments.ts` holds the rules for pictures and recordings. `notes.ts` is the assistant's memory: the notes, the `remember` and `forget` tools, the look back at failed tries that offers a lesson, and the notes as a Markdown or backup file and back. `markdown.ts` reads the Markdown of a model's answer into blocks and pieces (tables, lists in lists, links and so on), which the panel's `Markdown` draws as text, never as HTML. `permissions.ts` holds what the assistant may do without asking: the four switches, YOLO mode and the way back, and what the model is told about it. |
 | `src/entrypoints/content.ts` | Runs inside the page: picking, outlines, erasing, recording a sign-in, and the assistant's cursor with its clicks, typing and scrolling. |
-| `src/entrypoints/sidepanel/` | The panel (React): `Extract`, `Fields`, `Download`, `Publish`, `Clean`, `Logins`, `Assistant`. `App` lays them out: the tabs above, and below them the assistant in its `Dock`, which can be hidden and resized. `chat.ts` keeps the assistant's conversation and connects its tools to the panel; `consent.tsx` asks you before the assistant runs code on the page, uses its mouse or keyboard, searches the internet or opens a tab, unless you switched that question off: `Settings` is the tab for that and for the model's temperature, and `permissions.ts` keeps the choices in the browser; `attach.ts` reads attached pictures and recordings, and makes screenshots the size the model gets. |
+| `src/entrypoints/sidepanel/` | The panel (React): `Extract`, `Fields`, `Download`, `Publish`, `Clean`, `Logins`, `Assistant`. `App` lays them out: the tabs above, and below them the assistant in its `Dock`, which can be hidden and resized. `chat.ts` keeps the assistant's conversation and connects its tools to the panel; `consent.tsx` asks you before the assistant runs code on the page, uses its mouse or keyboard, searches the internet or opens a tab, unless you switched that question off: `Settings` is the tab for that and for the model's temperature, and `permissions.ts` keeps the choices in the browser, `search.ts` the search engine that was chosen; `attach.ts` reads attached pictures and recordings, and makes screenshots the size the model gets. |
 | `src/lib/blurt.ts`, `src/entrypoints/sidepanel/BlurtMic.tsx` | Dictation with the Blurt add-on (Firefox): the panel shows Blurt's microphone button, a page of Blurt's in a frame, on the text box in use, and types in the text the frame hands over. `blurt.ts` holds the messages the two exchange, the key and the spacing rules. |
 | `src/entrypoints/microphone/` | The page (`microphone.html`) on which Firefox is asked to allow SiteJanitor the microphone, for dictation with Blurt. |
 | `src/entrypoints/help/` | The built-in guide (`help.html`), opened by the **?** icon. `reference.tsx` and `examples.tsx` hold the text; `mocks.tsx` draws the pictures of the panel from the panel's own styles and icons. |
@@ -494,6 +539,7 @@ python manage.py test apis        # tests
 - Extra, add-on: a download queue for the files the rows link to; an assistant that runs on a local language model, with tools to look at the page and set up the panel, summarising of long conversations, pictures and sound recordings as attachments, a memory of notes that outlasts the conversation and the model, and the model's thinking shown in the conversation with a choice of how much it thinks.
 - Extra, add-on, changing the page itself: stopping the page's JavaScript (a button under *Clean page*), and for the assistant edits to the page's HTML that can be taken back, a look at the page's scripts, and running code inside the page once the user has allowed it.
 - Extra, add-on, the assistant's eyes and hands: a cursor on the page that the user sees move, pointing at things, scrolling and going back; clicks, typing and key presses once the user has allowed them; screenshots of the page for models that take pictures; and a search on the internet or an address in a new tab, each asked about every time.
+- Extra, add-on, research: a question answered from many pages. The harness plans the searches, runs them, lets the model choose what to read, fetches the pages without opening them, reads their main text, has the model take notes on each, looks for what is missing, and has the model write a report whose statements carry the numbers of their sources. The steps are laid out by the add-on, not left to the model, so that it also works with a small context window: only the notes are kept, not the pages.
 
 "Field naming and collections" is read here as: an API is a collection of rows, each with its named fields.
 
@@ -511,6 +557,8 @@ python manage.py test apis        # tests
 - Settings tab: unit tests for the switches, YOLO mode and its way back, and the temperature; and a run in a real Firefox with the build as it is installed, the real sidebar and a scripted stand-in for the model: code asked about and refused, then run without a question once switched off, with the model's instructions saying so; YOLO mode on and off, back to what was set; every question back and asked again; a search and a new tab opened without a question (the search engine's name pointed at the test computer, so nothing went out), the new tab read once every site was allowed; the temperature sent as set and left out when unticked; and the choices kept when the panel is opened again.
 - Steps on one message: unit tests, and a run in a real Firefox with a stand-in model that asks for a tool again and again: stopped after 14 steps as it comes, after 5 when set to 5, and with *No limit* not stopped until the model said it was done; the choice kept when the panel is opened again.
 - Memory to a file and back: unit tests, and a run in a real Firefox: the Markdown file and the backup saved into the Downloads folder and read from the disk, every note forgotten, the backup brought in (all notes back), brought in a second time (nothing kept twice), and a file that is no backup turned away.
+- Research: unit tests for reading a page as text (its main part, encodings, what is no page), for cutting a long page down to what a question is about, and for the whole run with a scripted model, search and pages (a page read once, failed searches and pages, local addresses and redirects to them never used, two pages a site, further rounds, stopping, a small window). A run in a real Chromium with stand-ins for the search, the pages and the model: the card, 5 searches and 10 pages in two rounds, a page that failed and one that said nothing, numbers linked to their pages, the sources listed from what was read, the report saved to Downloads, a question about it afterwards reaching the model with the report, no tab opened. And a real run in a real Firefox, with the add-on's folder as it is installed, the access to every site asked for from the card, the real search, real pages and a model in Ollama: 3 searches, 5 pages read, and a report with a table and linked sources after a minute and a half; the requests carried no cookie, no referrer and no Origin.
+- Search engine: unit tests for the built-in engines, the address of another one as it gets typed (and what is refused), what was stored, Bing's results with their wrapped addresses taken off (from a result as Bing sent it), a SearXNG results page, and the assistant's search going to the engine that was chosen. A run in a real Firefox: the card on the Settings tab with each choice, a wrong and a right address, the choice kept in the browser; then, with Bing chosen, a real research with a model in Ollama: 3 searches, all to Bing and none to DuckDuckGo, 5 pages read, a report with linked sources.
 - Markdown in the answers: unit tests for the reader (emphasis, links and which addresses may be one, tables, lists in lists, quotes, code, text that is still arriving), and a run in a real Firefox with a scripted stand-in for the model sending its answer in small pieces: a table drawn as a table with bold cells, a wide table scrolled inside the answer while the panel kept its width, lists in lists, tick boxes, a quote, links opening in a new tab, HTML shown as typed, and no picture fetched.
 
 **Not yet run**
@@ -526,8 +574,10 @@ python manage.py test apis        # tests
 
 ---
 
-## 8. Author and third-party software
+## 8. Author, licence and third-party software
 
 SiteJanitor was written by Rene Radojčić (<rene.radojcic@atristech.com>).
+
+It is released under the [MIT licence](LICENSE): you may use, copy, change and pass it on, also commercially, as long as the copyright notice and the licence text stay with it. It comes without any warranty.
 
 The add-on contains five third-party libraries, all under the MIT licence: `react`, `react-dom`, `scheduler`, `wxt` and `@wxt-dev/browser`. The exact versions and the full licence texts are in the add-on itself: open the guide with the **?** icon and go to *About and licences*. The same list is in `addon/src/lib/sbom.json`. The server's libraries are named in `server/requirements.txt`.

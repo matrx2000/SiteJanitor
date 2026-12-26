@@ -42,6 +42,7 @@ The examples use made-up sites (`shop.example`, `council.example`) and a server 
 25. [Find out why a grab looks wrong](#25-find-out-why-a-grab-looks-wrong)
 26. [Show it a screenshot, or say it out loud](#26-show-it-a-screenshot-or-say-it-out-loud)
 27. [Tell it once, and have it know next time](#27-tell-it-once-and-have-it-know-next-time)
+28. [An answer that takes many pages, with its sources](#28-an-answer-that-takes-many-pages-with-its-sources)
 
 [Which feature for which need](#which-feature-for-which-need) is a lookup table at the end.
 
@@ -593,6 +594,25 @@ No server needed, and no internet: the assistant runs on a language model in a p
 - A lesson is written by the model, and a small model may draw the wrong one. Read it before you press **Remember**.
 - If the extra question after failed tries is not wanted, switch it off under **Memory**.
 
+### 28. An answer that takes many pages, with its sources
+
+**Situation.** You are on a shop's page for a heat pump and want to know whether it would really be cheaper to run than your gas boiler. The page will not tell you, and one search result will not either.
+
+1. In the **Assistant**, type the question as a full sentence: `Is a heat pump cheaper to run than a gas boiler in a house from the 1990s?`
+2. Press the **globe** button beside the paperclip. A card opens with your question in it. Choose a depth: **Quick** (3 searches, 5 pages) for a first answer, **Standard** (6 and 10, in two rounds) as it comes, **Deep** (11 and 18, in three rounds) when it matters.
+3. Press **Start research**. The first time, your browser asks whether SiteJanitor may read every site: the pages are on sites nobody knows beforehand. Say yes.
+4. Watch it work: *Planned 4 searches*, *Searched for "…": 9 results*, *Read example.org: notes taken*. Open any line to see the searches, the results, or the notes the model took from that page.
+5. The report is written into the conversation: the answer first, then the details, with a number after each statement. Click a number to open the page it comes from. Under the report are the **Sources**, and **Copy** and **Save as Markdown**.
+6. Go on in the same conversation: `Which of the sources is the most recent?`, `Put the costs in one table.`
+
+**You get** an answer put together from several pages, in which you can see where each statement comes from.
+
+- No tabs are opened, and you are not asked before each search and page: pressing **Start research** is your yes to all of them. The pages are fetched as a visitor who is not signed in anywhere. The search words go to the search engine chosen on the Settings tab (DuckDuckGo as it comes); the text of the pages goes to your model.
+- With a model on your own computer, count on a few minutes for *Quick* and a quarter of an hour or more for *Deep*. **Stop** ends it at any step.
+- The list of sources is written by SiteJanitor from the pages that were really read. The report is written by the model, and can misread a page: for anything that matters, follow the numbers.
+- Some pages cannot be read this way: those that show their text only through JavaScript, and sites that turn away visitors who are not a person in a browser. They are passed over, and the line in the conversation says why.
+- The access to every site is the *On every site, automatically* choice under the shield icon. Take it back there when you are done, if you prefer.
+
 ---
 
 ## Which feature for which need
@@ -620,7 +640,8 @@ No server needed, and no internet: the assistant runs on a language model in a p
 | Reworked or combined data | A Node-RED flow that saves a derived dataset |
 | To hear about failures | `stale` in the data, MQTT topic `…/error`, `GET /api/apis` |
 | Many APIs at once | The management API |
-| To say what you want in words | The *Assistant*, below the tabs, with a model on your own computer |
+| To say what you want in words | The *Assistant*, beside the open tab, with a model on your own computer |
 | To know why a grab looks wrong | The assistant: *Is anything wrong with my selection?* |
 | To show or speak what you mean | A picture or a recording attached to a message for the assistant |
 | Not to explain the same thing in every chat | The assistant's memory: *Remember that …* |
+| An answer that takes many pages, with its sources | The assistant's *Research*: the globe button beside the paperclip |
