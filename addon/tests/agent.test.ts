@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { type AgentDeps, type AgentEvent, compactMemory, contextUse, type Memory, newMemory, runTurn, SYSTEM_PROMPT } from '../src/lib/agent';
+import { type AgentDeps, type AgentEvent, compactMemory, contextUse, DEFAULT_STEPS, type Memory, MOST_STEPS, newMemory, readSteps, runTurn, SYSTEM_PROMPT } from '../src/lib/agent';
 import { ceilingOf, clipMiddle, compact, estimateRequest, estimateTokens, filled, fitTranscript, keepOf, recentStart, summaryPrompt } from '../src/lib/compaction';
 import { toWire, type Turn } from '../src/lib/conversation';
 import { type ChatRequest, LlmError, type Reply, type WireMessage } from '../src/lib/llm';
@@ -452,6 +452,35 @@ describe('a turn with the assistant', () => {
     const busy = setup(Array.from({ length: 20 }, (_, n) => use('test_selector', { selector: `li:nth-child(${n + 1})` }, `c${n}`)));
     await busy.turn('keep going');
     expect(busy.events.at(-1)).toEqual({ type: 'limit', steps: 14 });
+  });
+
+  it('stops after the number of steps that is set, and not at all when there is no limit', async () => {
+    const calls = (count: number) => Array.from({ length: count }, (_, n) => use('test_selector', { selector: `li:nth-child(${n + 1})` }, `c${n}`));
+    const run = (t: ReturnType<typeof setup>, maxSteps: number) =>
+      runTurn(t.memory, 'keep going', t.deps, { window: 32768, autoCompact: true, maxSteps, onEvent: (event) => t.events.push(event) });
+
+    const short = setup(calls(10));
+    await run(short, 3);
+    expect(short.events.at(-1)).toEqual({ type: 'limit', steps: 3 });
+    expect(short.requests).toHaveLength(3);
+
+    // Far more steps than the usual number, then the model is done: nothing cuts it short.
+    const long = setup([...calls(40), say('All done.')]);
+    await run(long, 0);
+    expect(long.requests).toHaveLength(41);
+    expect(long.events.some((event) => event.type === 'limit')).toBe(false);
+    expect(long.events.at(-1)).toMatchObject({ type: 'said', text: 'All done.' });
+  });
+
+  it('reads a number of steps: none for no limit, the usual one for nonsense', () => {
+    expect(readSteps(0)).toBe(0);
+    expect(readSteps(30)).toBe(30);
+    expect(readSteps(7.6)).toBe(8);
+    expect(readSteps(100000)).toBe(MOST_STEPS);
+    expect(readSteps(-1)).toBe(DEFAULT_STEPS);
+    expect(readSteps(undefined)).toBe(DEFAULT_STEPS);
+    expect(readSteps('40')).toBe(DEFAULT_STEPS);
+    expect(readSteps(Number.NaN)).toBe(DEFAULT_STEPS);
   });
 
   it('passes on what the model thinks as it comes, and does not send it back', async () => {

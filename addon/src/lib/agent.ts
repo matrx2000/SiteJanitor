@@ -128,10 +128,22 @@ export type AgentEvent =
   /** The turn was ended after this many steps. */
   | { type: 'limit'; steps: number };
 
+/** How many steps a message gets when nothing else is set: enough for real work, few enough to end a model going in circles. */
+export const DEFAULT_STEPS = 14;
+/** The most that can be set as a number; beyond it there is "no limit". */
+export const MOST_STEPS = 500;
+
+/** A number of steps as it was stored or typed: 0 (no limit), or 1 to MOST_STEPS. Anything else is the usual number. */
+export function readSteps(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return DEFAULT_STEPS;
+  return Math.min(MOST_STEPS, Math.round(value));
+}
+
 export interface AgentOptions {
   /** The model's context window, in tokens. */
   window: number;
   autoCompact: boolean;
+  /** The turn ends after this many steps. 0: it ends only when the model is done or the user stops it. */
   maxSteps?: number;
   onEvent(event: AgentEvent): void;
   signal?: AbortSignal;
@@ -225,7 +237,8 @@ async function lookBack(memory: Memory, deps: AgentDeps, { onEvent, signal }: Pi
 
 /** Handle one message from the user: talk to the model and run its tools until it has an answer. */
 export async function runTurn(memory: Memory, text: string, deps: AgentDeps, options: AgentOptions): Promise<void> {
-  const { window, autoCompact, onEvent, signal, maxSteps = 14, files = [] } = options;
+  const { window, autoCompact, onEvent, signal, maxSteps = DEFAULT_STEPS, files = [] } = options;
+  const limit = maxSteps > 0 ? maxSteps : Infinity;
   const ceiling = ceilingOf(window);
   const budget = toolBudget(window);
   const stopped = () => new LlmError('stopped', 'Stopped.');
@@ -255,7 +268,7 @@ export async function runTurn(memory: Memory, text: string, deps: AgentDeps, opt
   /** A screenshot was added since the model last answered. */
   let freshShot = false;
 
-  for (let step = 0; step < maxSteps; step++) {
+  for (let step = 0; step < limit; step++) {
     if (signal?.aborted) throw stopped();
 
     if (step > 0 && autoCompact && contextUse(memory, deps) >= ceiling) {

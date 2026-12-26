@@ -1026,6 +1026,12 @@ https://shop.example/p/2`}</Code>
             asking has no such click, so it can read the new page only when you chose <Ui>On every site, automatically</Ui>.
           </p>
           <p>
+            <b>Steps.</b> The assistant stops after 14 steps on one message (a step is one answer of the model with the
+            tools it uses in it) and says so; &quot;carry on&quot; lets it continue. On the same tab, set another number,
+            or tick <Ui>No limit</Ui>: it then works until it is done or you press <Ui>Stop</Ui>, also when the model
+            goes in circles.
+          </p>
+          <p>
             <b>Temperature</b>, on the same tab, is how freely the model picks its words: from 0 (steady, and the more
             reliable with tools) to 2 (varied, and more often wrong). Tick <Ui>Set it myself</Ui> and move the slider;
             unticked, the model runs as its program is set. It holds from your next message on.

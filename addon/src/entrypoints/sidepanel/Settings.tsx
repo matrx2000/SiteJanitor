@@ -1,3 +1,4 @@
+import { DEFAULT_STEPS, MOST_STEPS } from '@/lib/agent';
 import { MAX_TEMPERATURE } from '@/lib/llm';
 import {
   allowed,
@@ -27,11 +28,12 @@ interface Props {
 
 /**
  * Settings: what the assistant may do without asking, one thing at a time or all at once (YOLO),
- * the model's temperature, and which pages SiteJanitor may see. Everything here can be taken back.
+ * how long it works on one message, the model's temperature, and which pages SiteJanitor may see. Everything here can be taken back.
  */
 export function Settings({ a, allSites, setAccess }: Props) {
   const model = a.settings;
   const temperature = model?.temperature ?? null;
+  const steps = model?.steps ?? DEFAULT_STEPS;
   const permissions = usePermissions();
   const free = allowed(permissions);
   const yolo = isYolo(permissions);
@@ -92,6 +94,55 @@ export function Settings({ a, allSites, setAccess }: Props) {
             or follows a link without asking, there is no click, so it cannot read a site it may not see yet. Choose{' '}
             <em>On every site, automatically</em> below if it is to carry on there by itself.
           </p>
+        )}
+      </section>
+
+      <section className="card">
+        <h2>
+          <Icon name="clock" /> How long it works on one message
+        </h2>
+        <p className="hint">
+          The assistant works in steps: the model answers, uses its tools, and looks at what came back. After the number of
+          steps set here it stops and says so; “carry on” lets it continue. That ends a model that goes in circles.
+        </p>
+        {model ? (
+          <>
+            <div className="step-limit">
+              <label>
+                Stop after
+                <input
+                  type="number"
+                  aria-label="Steps on one message"
+                  min={1}
+                  max={MOST_STEPS}
+                  disabled={steps === 0}
+                  value={steps === 0 ? '' : steps}
+                  placeholder="–"
+                  onChange={(event) => {
+                    const typed = Math.round(Number(event.target.value));
+                    if (typed >= 1) a.setSteps(typed);
+                  }}
+                />
+                steps
+              </label>
+              <label className="check">
+                <input type="checkbox" checked={steps === 0} onChange={(event) => a.setSteps(event.target.checked ? 0 : DEFAULT_STEPS)} />
+                No limit
+              </label>
+            </div>
+            {steps === 0 ? (
+              <p className="permission-warning" role="status">
+                <strong>No limit.</strong> The assistant works until the model says it is done, or until you press <em>Stop</em>
+                . A model that keeps trying the same thing keeps going{yolo ? ', and in YOLO mode nothing else pauses it' : ''}.
+              </p>
+            ) : (
+              <p className="hint">
+                {steps === DEFAULT_STEPS ? 'The usual number.' : `The usual number is ${DEFAULT_STEPS}.`} It holds from your next message on.
+              </p>
+            )}
+          </>
+        ) : (
+          <p className="hint">No model is set up yet. Set one up in the Assistant below; the number of steps can then be set here.</p>
         )}
       </section>
 

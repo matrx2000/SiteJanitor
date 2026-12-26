@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { browser } from '#imports';
-import { type AgentDeps, type AgentEvent, compactMemory, contextUse, type Memory, newMemory, runTurn } from '@/lib/agent';
+import { type AgentDeps, type AgentEvent, compactMemory, contextUse, type Memory, newMemory, runTurn, readSteps } from '@/lib/agent';
 import { type Attachment, MAX_FILES, refusal, type Senses, UNKNOWN_SENSES } from '@/lib/attachments';
 import { ceilingOf } from '@/lib/compaction';
 import type { PanelView } from '@/lib/diagnose';
@@ -90,6 +90,7 @@ export async function loadLlm(): Promise<LlmSettings | null> {
     thinking: stored.thinking ?? '',
     showThinking: stored.showThinking ?? true,
     temperature: readTemperature(stored.temperature),
+    steps: readSteps(stored.steps),
   };
 }
 
@@ -708,7 +709,7 @@ export function useAssistant(s: Session) {
       setAttachProblem(null);
       setBusy('waiting');
       void work((model, signal) =>
-        runTurn(memory.current, message, depsFor(model), { window: windowOf(), autoCompact: model.autoCompact, onEvent, signal, files }),
+        runTurn(memory.current, message, depsFor(model), { window: windowOf(), autoCompact: model.autoCompact, maxSteps: model.steps, onEvent, signal, files }),
       );
     },
     [add, work, depsFor, onEvent, putPending],
@@ -829,6 +830,17 @@ export function useAssistant(s: Session) {
     void browser.storage.local.set({ [KEY]: next });
   }, []);
 
+  /** Set after how many steps on one message the assistant stops (0: never by itself). It holds from the next message on. */
+  const setSteps = useCallback((given: number) => {
+    const now = current.current.settings;
+    const steps = readSteps(given);
+    if (!now || now.steps === steps) return;
+    const next = { ...now, steps };
+    current.current.settings = next;
+    setSettings(next);
+    void browser.storage.local.set({ [KEY]: next });
+  }, []);
+
   /** Whether the model's thinking is shown open as it comes: follows what the user last did with it. */
   const setShowThinking = useCallback(
     (showThinking: boolean) => {
@@ -880,6 +892,7 @@ export function useAssistant(s: Session) {
     setThinking,
     setShowThinking,
     setTemperature,
+    setSteps,
     /** What the model takes besides text, the files waiting to be sent, and why one was turned away. */
     senses,
     pending,

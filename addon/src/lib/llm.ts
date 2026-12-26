@@ -32,6 +32,11 @@ export interface LlmSettings {
    * sent, so the model's program uses what it is set to.
    */
   temperature: number | null;
+  /**
+   * How many steps the assistant takes on one message before it stops and says so
+   * (a step: one reply of the model with the tools it uses in it). 0: no limit.
+   */
+  steps: number;
 }
 
 /** The highest temperature the OpenAI-style API takes. */

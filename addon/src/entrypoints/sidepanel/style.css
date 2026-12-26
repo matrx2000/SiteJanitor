@@ -1143,6 +1143,26 @@ kbd {
   border-radius: 8px;
 }
 
+/* "Stop after [14] steps", and beside it the tick for no limit. */
+.step-limit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  align-items: center;
+}
+
+.step-limit > label:first-child {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.step-limit input[type='number'] {
+  width: 64px;
+  padding: 4px 6px;
+  text-align: right;
+}
+
 /* The slider, the number it stands at, and below them what its two ends mean. */
 .temperature {
   display: grid;

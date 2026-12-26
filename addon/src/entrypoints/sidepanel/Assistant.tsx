@@ -1,4 +1,5 @@
 import { type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { DEFAULT_STEPS } from '@/lib/agent';
 import { clock, MAX_FILES } from '@/lib/attachments';
 import { SMALLEST_USEFUL_WINDOW } from '@/lib/compaction';
 import { diagnose } from '@/lib/diagnose';
@@ -821,7 +822,7 @@ function Setup({ a, onDone, canCancel }: { a: AssistantState; onDone: () => void
     if (!model) return;
     // An amount of thinking belongs to the model it was chosen for.
     const same = saved?.url === url && saved.model === model;
-    await a.save({ url, key: key.trim(), model, window, autoCompact, thinking: same ? saved.thinking : '', showThinking: saved?.showThinking ?? true, temperature: saved?.temperature ?? null });
+    await a.save({ url, key: key.trim(), model, window, autoCompact, thinking: same ? saved.thinking : '', showThinking: saved?.showThinking ?? true, temperature: saved?.temperature ?? null, steps: saved?.steps ?? DEFAULT_STEPS });
     onDone();
   };
 
