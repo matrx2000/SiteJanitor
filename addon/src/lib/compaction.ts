@@ -32,6 +32,15 @@ export const RESERVE_MIN = 2048;
 /** The newest messages kept word for word beside a summary: this share of the room, and never more than OpenCode's 15k tokens. */
 export const KEEP_SHARE = 0.2;
 export const KEEP_MAX = 15_000;
+/**
+ * The most a summary may take of the room: with the newest messages beside it,
+ * a checkpoint then fills at most half, and the other half is free for the
+ * work that follows. A summary that left no room would be followed by the
+ * next one at once.
+ */
+export const SUMMARY_SHARE = 0.3;
+/** A summary is never cut shorter than this many tokens. */
+export const SUMMARY_MIN = 200;
 /** After each "too long" answer, the next try aims at this share of the rejected request's size. OpenCode's steps. */
 export const SHRINK_STEPS = [0.85, 0.7, 0.5, 0.35];
 /** Below this the instructions and tools alone nearly fill the window. */
@@ -43,8 +52,12 @@ export function ceilingOf(window: number): number {
   return window - Math.max(Math.floor(window * RESERVE_SHARE), window >= 2 * RESERVE_MIN ? RESERVE_MIN : 0);
 }
 
-/** Tokens of the newest messages kept word for word beside a summary. */
-export const keepOf = (window: number) => Math.min(KEEP_MAX, Math.floor(ceilingOf(window) * KEEP_SHARE));
+/**
+ * Tokens of the newest messages kept word for word beside a summary. `room`:
+ * the tokens there are for the conversation, once the instructions and the
+ * tools are counted; without it, all that may be sent.
+ */
+export const keepOf = (window: number, room = ceilingOf(window)) => Math.min(KEEP_MAX, Math.floor(Math.min(room, ceilingOf(window)) * KEEP_SHARE));
 
 /** The size of a request, estimated from its text. Pictures and recordings are counted apart, by filesIn. */
 export function estimateRequest(messages: readonly WireMessage[], tools: readonly ToolSpec[] | null = null): number {
@@ -189,14 +202,47 @@ function oldestToDrop<T>(items: readonly T[], size: (item: T) => number, budget:
  * tokens. `turns` is the conversation without its checkpoint.
  */
 export function recentStart(turns: readonly Turn[], keep: number, previousKept: boolean): number {
-  const start = oldestToDrop(turns, (turn) => sizeOf(flatten(turn, 0, Number.POSITIVE_INFINITY)), keep);
-  if (start > 0) return start;
+  const size = (turn: Turn) => sizeOf(flatten(turn, 0, Number.POSITIVE_INFINITY));
+  const start = oldestToDrop(turns, size, keep);
+  if (start > 0) {
+    // A result says little without the call it answers: that comes along when it is short.
+    const before = turns[start - 1]!;
+    return turns[start]?.role === 'tool' && before.role === 'assistant' && size(before) <= keep / 4 ? start - 1 : start;
+  }
   // Everything fits. Keep only the latest exchange, not the whole conversation a second time.
   const latest = turns.findLastIndex((turn) => turn.role === 'user');
   if (latest > 0) return latest;
-  // One exchange, nothing older. Summarise it all and keep nothing, unless an earlier checkpoint
-  // already kept recent text: then keep everything and summarise only what came before.
-  return previousKept ? 0 : turns.length;
+  // One exchange, nothing older. In the middle of the work (it does not end with an answer) its
+  // steps are what the model needs to carry on: they are kept. So is everything when an earlier
+  // checkpoint already kept recent text. A finished exchange is summarised whole.
+  const last = turns[turns.length - 1];
+  const unfinished = last !== undefined && (last.role !== 'assistant' || last.calls.length > 0);
+  return previousKept || unfinished ? 0 : turns.length;
+}
+
+/**
+ * The newest messages to keep beside a summary, as text within `keep` tokens.
+ * A newest step that is larger than that by itself is kept cut, not left out:
+ * a model that cannot see what it did last does it again.
+ */
+function recentText(turns: readonly Turn[], keep: number, previousKept: boolean): string {
+  const newest = turns[turns.length - 1];
+  if (newest && sizeOf(flatten(newest, 0, Number.POSITIVE_INFINITY)) > keep) {
+    const step = Math.max(
+      0,
+      turns.findLastIndex((turn) => turn.role !== 'tool'),
+    );
+    return fitTranscript(turns.slice(step), keep, Math.max(300, keep * 3))?.text ?? '';
+  }
+  return asText(turns.slice(recentStart(turns, keep, previousKept)));
+}
+
+/** A summary of at most `max` tokens: what is over is cut off at the end of a line, and a line says so. */
+export function capSummary(summary: string, max: number): string {
+  if (estimateTokens(summary) <= max) return summary;
+  const cut = summary.slice(0, max * 4);
+  const end = cut.lastIndexOf('\n');
+  return `${(end > 0 ? cut.slice(0, end) : cut).trimEnd()}\n[… the rest was left out: the summary was too long for the room there is]`;
 }
 
 // ── The summary ────────────────────────────────────────────────────────────
@@ -245,12 +291,15 @@ const SUMMARY_RULES = `Rules:
 - Carry forward only user questions or requests that remain unanswered or require further action. Do not repeat ones that newer history has answered or resolved. Preserve exact wording when carrying one forward.
 - Do not mention the summary process or that the conversation was compacted.`;
 
-/** What the model is asked for. `update`: the conversation already starts with a checkpoint. */
-export function summaryPrompt(update: boolean): string {
+/**
+ * What the model is asked for. `update`: the conversation already starts with
+ * a checkpoint. `words`: the most the summary may hold, said when room is short.
+ */
+export function summaryPrompt(update: boolean, words = 0): string {
   const shared = [
     'Summarize only what the user and the assistant said and did. Leave out the instructions the assistant was given: the next assistant receives them separately.',
     SUMMARY_TEMPLATE,
-    SUMMARY_RULES,
+    words ? `${SUMMARY_RULES}\n- Keep the whole summary under ${words} words: what is over is cut off.` : SUMMARY_RULES,
     'Do not continue the task or call tools.',
     'Return only the structured summary in the requested format. Do not include a preamble, explanation, or other commentary.',
   ];
@@ -276,6 +325,12 @@ export const filled = (text: string) => text.split('\n').some((line) => HEADINGS
 export interface CompactOptions {
   /** The model's context window, in tokens. */
   window: number;
+  /**
+   * Tokens there are for the conversation itself, once the instructions and
+   * the tools are counted: the checkpoint is made to fill at most half of it.
+   * Left out: all that may be sent.
+   */
+  room?: number;
   /** After a "too long" answer: how large the rejected request was, to aim below it. */
   rejected?: number;
   /** Send messages to the model and give back its text. */
@@ -294,17 +349,20 @@ export interface Compacted {
  * Replace the conversation by a checkpoint: a summary the model writes, plus
  * the newest messages word for word. Null when there is nothing to compact.
  */
-export async function compact(history: readonly Turn[], { window, rejected, ask, signal }: CompactOptions): Promise<Compacted | null> {
+export async function compact(history: readonly Turn[], { window, room, rejected, ask, signal }: CompactOptions): Promise<Compacted | null> {
   const first = history[0];
   const previous = first?.role === 'checkpoint' ? first : undefined;
   const turns = previous ? history.slice(1) : history;
   if (turns.length < 2 && !previous?.recent) return null;
 
-  const keep = keepOf(window);
-  const start = recentStart(turns, keep, Boolean(previous?.recent));
-  const recent = asText(turns.slice(start));
+  const keep = keepOf(window, room);
+  const recent = recentText(turns, keep, Boolean(previous?.recent));
+  /** The most the summary may take, in tokens. */
+  const most = Math.max(SUMMARY_MIN, Math.floor(Math.min(room ?? Number.POSITIVE_INFINITY, ceilingOf(window)) * SUMMARY_SHARE));
+  // Said only when it is less than a summary in this form takes anyway. A token is about three quarters of a word.
+  const words = Math.round(most * 0.6);
 
-  const prompt = summaryPrompt(previous !== undefined);
+  const prompt = summaryPrompt(previous !== undefined, words < 800 ? words : 0);
   const before = previous ? `${checkpointText({ ...previous, recent: '' })}\n\n` : '';
   const overhead = estimateTokens(SUMMARY_SYSTEM) + estimateTokens(before) + estimateTokens(prompt) + estimateTokens(NUDGE) + 40;
   const messagesFor = (target: number): WireMessage[] | null => {
@@ -343,7 +401,7 @@ export async function compact(history: readonly Turn[], { window, rejected, ask,
     }
   }
 
-  if (summary) return { history: [{ role: 'checkpoint', summary, recent }], summarised: true };
+  if (summary) return { history: [{ role: 'checkpoint', summary: capSummary(summary, most), recent }], summarised: true };
 
   // No summary: carry on from the old one, with as much of the newest conversation as there is room for.
   const tail = fitTranscript(turns, keep, 600, previous?.recent ?? '');

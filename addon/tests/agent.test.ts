@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { type AgentDeps, type AgentEvent, compactMemory, contextUse, DEFAULT_STEPS, type Memory, MOST_STEPS, newMemory, readSteps, runTurn, SYSTEM_PROMPT } from '../src/lib/agent';
-import { ceilingOf, clipMiddle, compact, estimateRequest, estimateTokens, filled, fitTranscript, keepOf, recentStart, summaryPrompt } from '../src/lib/compaction';
+import { type AgentDeps, type AgentEvent, compactMemory, contextUse, DEFAULT_STEPS, type Memory, MOST_STEPS, newMemory, readSteps, roomOf, runTurn, SYSTEM_PROMPT, toolBudget } from '../src/lib/agent';
+import { capSummary, ceilingOf, clipMiddle, compact, estimateRequest, estimateTokens, filled, fitTranscript, keepOf, recentStart, summaryPrompt } from '../src/lib/compaction';
 import { toWire, type Turn } from '../src/lib/conversation';
 import { type ChatRequest, LlmError, type Reply, type WireMessage } from '../src/lib/llm';
 import { panelState, runTool, TOOLS } from '../src/lib/tools';
@@ -102,6 +102,13 @@ describe('compaction', () => {
     expect(ceilingOf(0)).toBe(Number.POSITIVE_INFINITY);
     expect(keepOf(8192)).toBe(1228);
     expect(keepOf(1_000_000)).toBe(15_000);
+    // With the instructions and tools counted, a fifth of what is left for the conversation.
+    expect(keepOf(8192, 1500)).toBe(300);
+    expect(toolBudget(32768)).toBe(6000);
+    expect(toolBudget(8192)).toBe(3277);
+    // One tool answer takes at most a quarter of the room, and is never cut below 1200 characters.
+    expect(toolBudget(8192, 1500)).toBe(1500);
+    expect(toolBudget(8192, 100)).toBe(1200);
     expect(estimateTokens('12345678')).toBe(2);
   });
 
@@ -162,6 +169,47 @@ describe('compaction', () => {
     // A single exchange: summarised whole, unless an earlier checkpoint kept text.
     expect(recentStart(exchange(1), 100_000, false)).toBe(4);
     expect(recentStart(exchange(1), 100_000, true)).toBe(0);
+    // In the middle of the work its steps are what the model carries on from: they are kept.
+    expect(recentStart(exchange(1).slice(0, 3), 100_000, false)).toBe(0);
+  });
+
+  it('leaves half of the room free after a summary', async () => {
+    const asked: string[] = [];
+    const wordy = `${SUMMARY}\n${'- `li.fact`: one more thing found out about the page\n'.repeat(200)}`;
+    const done = await compact([...exchange(1), ...exchange(2), ...exchange(3)], {
+      window: 8192,
+      room: 1500,
+      ask: async (messages) => {
+        asked.push(textOf(messages[1]!));
+        return wordy;
+      },
+    });
+    const checkpoint = done!.history[0] as Extract<Turn, { role: 'checkpoint' }>;
+    // A fifth of the room for the newest messages, three tenths for the summary: what is over is cut off.
+    expect(estimateTokens(checkpoint.recent)).toBeLessThanOrEqual(300);
+    expect(estimateTokens(checkpoint.summary)).toBeLessThanOrEqual(450 + 30);
+    expect(checkpoint.summary.startsWith('## Objective')).toBe(true);
+    expect(checkpoint.summary).toContain('the rest was left out');
+    expect(asked[0]).toContain('Keep the whole summary under 270 words');
+    // With room to spare the model is not told a length, and its summary stays whole.
+    expect(summaryPrompt(false)).not.toContain('Keep the whole summary under');
+    expect(capSummary(SUMMARY, 450)).toBe(SUMMARY);
+  });
+
+  it('keeps the newest step beside a summary made in the middle of the work', async () => {
+    const working = [user('get the tents'), called('get_html', '{"selector":"ul.shop"}'), result('<ul class="shop">…</ul>')];
+    const done = await compact(working, { window: 8192, ask: async () => SUMMARY });
+    expect((done!.history[0] as { recent: string }).recent).toBe(
+      '[User]: get the tents\n[Assistant tool call]: get_html({"selector":"ul.shop"})\n[Tool result]: <ul class="shop">…</ul>',
+    );
+
+    // A step larger than what may be kept is kept cut: the model still sees what it did last.
+    const large = [user('get the tents'), called('get_html', '{"selector":"body"}'), result(long('h', 8000))];
+    const cut = await compact(large, { window: 8192, room: 1500, ask: async () => SUMMARY });
+    const recent = (cut!.history[0] as { recent: string }).recent;
+    expect(recent).toContain('[Assistant tool call]: get_html({"selector":"body"})');
+    expect(recent).toContain('characters omitted');
+    expect(estimateTokens(recent)).toBeLessThanOrEqual(300);
   });
 
   it('asks for a summary in a fixed form', () => {
@@ -387,14 +435,51 @@ describe('a turn with the assistant', () => {
       say('All done.'),
     ]);
     // A window so small that the tool results overflow it within one turn.
-    t.memory.ratio = 3;
+    t.memory.ratio = 1.25;
     await t.turn('look at everything', 8192);
     expect(t.events.some((event) => event.type === 'compacted')).toBe(true);
     const carried = t.requests.filter((request) => request.tools).find((request) => request.messages.some((m) => textOf(m).includes('Carry on with what I last asked')));
     expect(carried).toBeDefined();
-    expect(textOf(carried!.messages[1]!)).toContain('<conversation-checkpoint>');
-    expect(textOf(carried!.messages[1]!)).toContain('<panel-state>');
+    const told = textOf(carried!.messages[1]!);
+    expect(told).toContain('<conversation-checkpoint>');
+    expect(told).toContain('<panel-state>');
+    // The request goes with it word for word, and so does the step the model took last.
+    expect(told).toContain('This is what I last asked:\nlook at everything');
+    expect(told).toContain('<recent-context>');
+    expect(told).toContain('[Assistant tool call]:');
+    // Every request for an answer fitted, and a summary made room for more than itself.
+    const answers = t.requests.filter((request) => request.tools);
+    expect(Math.max(...answers.map((request) => estimateRequest(request.messages, request.tools) * 1.25))).toBeLessThan(ceilingOf(8192));
+    expect(t.events.filter((event) => event.type === 'compacted').length).toBeLessThan(answers.length - 1);
     expect(t.events.at(-1)).toEqual({ type: 'said', text: 'All done.' });
+  });
+
+  it('stops when a summary cannot make room, instead of summarising at every step', async () => {
+    const t = setup([use('get_html', { selector: 'ul.shop' }, 'a'), use('get_html', { selector: 'li.product' }, 'b'), say('All done.')]);
+    // The instructions and the tools alone are more than may be sent: nothing a summary leaves out helps.
+    t.memory.ratio = 3;
+    expect(roomOf(t.memory, t.deps, 8192)).toBe(0);
+    await expect(t.turn('look at everything', 8192)).rejects.toMatchObject({ kind: 'no-room', message: expect.stringContaining('too small') });
+    expect(t.events.filter((event) => event.type === 'compacted')).toHaveLength(1);
+    // One request for an answer went out, not one after every summary.
+    expect(t.requests.filter((request) => request.tools)).toHaveLength(1);
+    expect(t.memory.history.map((turn) => turn.role)).toEqual(['checkpoint']);
+  });
+
+  it('works with the window as it becomes known in the middle of a turn', async () => {
+    const t = setup([use('get_html', { selector: 'ul.shop' }, 'a'), say('All done.')]);
+    // A server knows the window only once the model is loaded: after the first reply.
+    let window = 8192;
+    await runTurn(t.memory, 'look at the shop', t.deps, {
+      window: () => window,
+      autoCompact: true,
+      onEvent: (event) => {
+        if (event.type === 'said') window = 32768;
+        t.events.push(event);
+      },
+    });
+    const ceilings = t.events.filter((event) => event.type === 'size').map((event) => (event.type === 'size' ? event.ceiling : 0));
+    expect(ceilings).toEqual([ceilingOf(8192), ceilingOf(32768)]);
   });
 
   it('summarises and tries again when the server says the conversation is too long', async () => {

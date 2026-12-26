@@ -1,5 +1,5 @@
 import { type Attachment, MAX_SHARE, tokensOf } from './attachments';
-import { ceilingOf, compact, estimateRequest, filesIn, SHRINK_STEPS } from './compaction';
+import { ceilingOf, clipMiddle, compact, estimateRequest, filesIn, SHRINK_STEPS } from './compaction';
 import { dropFiles, dropShots, toolsAsText, toWire, type Turn } from './conversation';
 import { clip } from './inspect';
 import { type ChatRequest, type Listener, LlmError, type Reply, type ToolCall, type ToolSpec } from './llm';
@@ -13,7 +13,9 @@ import type { Outcome } from './tools';
  * panel's current state. The model answers, or asks for a tool; the tool is
  * run and its result sent back; and so on until the model has an answer.
  * Before every request the conversation is measured, and compacted when it
- * would no longer fit in the model's context window.
+ * would no longer fit in the model's context window. A compaction has to
+ * make room: when the conversation is still too long right after one, the
+ * turn ends and says so, instead of compacting again at every step.
  *
  * What should outlast the conversation is kept as notes (notes.ts), which
  * are part of the instructions of every model. When steps failed before the
@@ -140,8 +142,12 @@ export function readSteps(value: unknown): number {
 }
 
 export interface AgentOptions {
-  /** The model's context window, in tokens. */
-  window: number;
+  /**
+   * The model's context window, in tokens. A function where it can become
+   * known in the middle of the work: a server knows the window only once the
+   * model is loaded, which the first request of a conversation may be what does.
+   */
+  window: number | (() => number);
   autoCompact: boolean;
   /** The turn ends after this many steps. 0: it ends only when the model is done or the user stops it. */
   maxSteps?: number;
@@ -158,10 +164,23 @@ export interface AgentOptions {
  */
 export const shotsKept = (window: number) => (window >= 24_000 ? 2 : 1);
 
-/** The most characters of page material one tool result may hold: small windows get small answers. */
-export const toolBudget = (window: number) => Math.max(1200, Math.min(6000, Math.round(window * 0.4)));
+/**
+ * The most characters of page material one tool result may hold: small windows
+ * get small answers. `room`: the tokens there are for the conversation (roomOf);
+ * one answer takes at most a quarter of it, at four characters to a token.
+ */
+export const toolBudget = (window: number, room = Number.POSITIVE_INFINITY) => Math.max(1200, Math.min(6000, Math.round(window * 0.4), Math.round(room)));
 
 const CARRY_ON = 'Carry on with what I last asked, from where you left off. If it is already done, tell me the result.';
+
+/**
+ * What the model is told after a summary in the middle of the work. The
+ * request goes with it word for word: a summary of a summary may no longer
+ * hold it, and "what I last asked" would then point at nothing.
+ */
+const carryOn = (asked: string) => `${CARRY_ON}\n\nThis is what I last asked:\n${clipMiddle(asked, 2000)}`;
+
+const windowIn = (options: Pick<AgentOptions, 'window'>) => (typeof options.window === 'function' ? options.window() : options.window);
 
 function requestFor(memory: Memory, deps: AgentDeps, extra: Turn[] = []): ChatRequest {
   const system = [SYSTEM_PROMPT, deps.remembered?.() ?? '', memory.textTools ? toolsAsText(deps.tools) : ''].filter(Boolean).join('\n\n');
@@ -181,6 +200,18 @@ export function contextUse(memory: Memory, deps: AgentDeps, extra: Turn[] = []):
 }
 
 /**
+ * Tokens there are for the conversation itself: what may be sent, less the
+ * instructions and the tools, which go with every request. In the estimate's
+ * own tokens (estimateTokens), not the server's.
+ */
+export function roomOf(memory: Memory, deps: AgentDeps, window: number): number {
+  const ceiling = ceilingOf(window);
+  if (!Number.isFinite(ceiling)) return ceiling;
+  const fixed = estimateOf(requestFor({ ...memory, history: [] }, deps), []);
+  return Math.max(0, Math.floor(ceiling / memory.ratio) - fixed);
+}
+
+/**
  * Summarise the conversation so far and carry on from the summary.
  * Returns false when there was nothing to compact.
  */
@@ -190,9 +221,11 @@ export async function compactMemory(
   options: Pick<AgentOptions, 'window' | 'onEvent' | 'signal'>,
   rejected?: number,
 ): Promise<boolean> {
+  const window = windowIn(options);
   options.onEvent({ type: 'compacting' });
   const done = await compact(memory.history, {
-    window: options.window,
+    window,
+    room: roomOf(memory, deps, window),
     ...(rejected ? { rejected } : {}),
     signal: options.signal,
     ask: async (messages, signal) => (await deps.chat({ messages, tools: null }, {}, signal)).text,
@@ -201,7 +234,7 @@ export async function compactMemory(
   memory.history = done.history;
   const checkpoint = done.history[0];
   options.onEvent({ type: 'compacted', summary: checkpoint?.role === 'checkpoint' ? checkpoint.summary : '', summarised: done.summarised });
-  options.onEvent({ type: 'size', used: contextUse(memory, deps), ceiling: ceilingOf(options.window) });
+  options.onEvent({ type: 'size', used: contextUse(memory, deps), ceiling: ceilingOf(window) });
   return true;
 }
 
@@ -235,12 +268,24 @@ async function lookBack(memory: Memory, deps: AgentDeps, { onEvent, signal }: Pi
   }
 }
 
+/** The summary did not make room: what the instructions and the tools take is most of what the window holds. */
+function noRoom(memory: Memory, deps: AgentDeps, window: number): LlmError {
+  const fixed = contextUse({ ...memory, history: [] }, deps);
+  return new LlmError(
+    'no-room',
+    `The model’s context window is too small to carry on in: the conversation was summarised, and is still too long. The assistant’s instructions and tools alone take about ${fixed} of the ${ceilingOf(window)} tokens that may be sent (the window holds ${window}). Give the model a larger window in its program, or set “Context” to what it really is.`,
+  );
+}
+
 /** Handle one message from the user: talk to the model and run its tools until it has an answer. */
 export async function runTurn(memory: Memory, text: string, deps: AgentDeps, options: AgentOptions): Promise<void> {
-  const { window, autoCompact, onEvent, signal, maxSteps = DEFAULT_STEPS, files = [] } = options;
+  const { autoCompact, onEvent, signal, maxSteps = DEFAULT_STEPS, files = [] } = options;
   const limit = maxSteps > 0 ? maxSteps : Infinity;
-  const ceiling = ceilingOf(window);
-  const budget = toolBudget(window);
+  // Asked for again at every step: the window may become known, and the server's count corrects the estimates.
+  const windowNow = () => windowIn(options);
+  const budgetNow = () => toolBudget(windowNow(), roomOf(memory, deps, windowNow()));
+  let ceiling = ceilingOf(windowNow());
+  let budget = budgetNow();
   const stopped = () => new LlmError('stopped', 'Stopped.');
 
   const message: Turn = { role: 'user', text, state: await deps.state(budget), ...(files.length ? { files } : {}) };
@@ -271,10 +316,18 @@ export async function runTurn(memory: Memory, text: string, deps: AgentDeps, opt
   for (let step = 0; step < limit; step++) {
     if (signal?.aborted) throw stopped();
 
+    ceiling = ceilingOf(windowNow());
+    budget = budgetNow();
+
     if (step > 0 && autoCompact && contextUse(memory, deps) >= ceiling) {
       // In the middle of the work: the summary replaces it, and the model is told to pick it up again.
       if (await compactMemory(memory, deps, options)) {
-        memory.history.push({ role: 'user', text: CARRY_ON, state: await deps.state(budget), ...again() });
+        const carried: Turn = { role: 'user', text: carryOn(text), state: await deps.state(budget), ...again() };
+        // The attachments come back only where they leave room.
+        if (carried.files && contextUse(memory, deps, [carried]) >= ceiling) delete carried.files;
+        // Still too long, with nothing new in it: the next summary could not make room either, nor the one after.
+        if (contextUse(memory, deps, [carried]) >= ceiling) throw noRoom(memory, deps, windowNow());
+        memory.history.push(carried);
       }
     }
 
@@ -302,7 +355,7 @@ export async function runTurn(memory: Memory, text: string, deps: AgentDeps, opt
         if (await compactMemory(memory, deps, options, Math.round(estimated * memory.ratio))) {
           memory.history.push({
             role: 'user',
-            text: hadUser && step === 0 ? text : CARRY_ON,
+            text: hadUser && step === 0 ? text : carryOn(text),
             state: await deps.state(Math.round(budget / (overflows + 1))),
             // A second "too long" in a row: the attachments themselves may be what does not fit.
             ...(overflows < 2 ? again() : {}),
@@ -411,7 +464,7 @@ export async function runTurn(memory: Memory, text: string, deps: AgentDeps, opt
         freshShot = true;
         memory.history.push(answer);
         // A new screenshot replaces the ones before it.
-        dropShots(memory.history, shotsKept(window), 'A screenshot came with this. It is no longer shown: a newer one took its place.');
+        dropShots(memory.history, shotsKept(windowNow()), 'A screenshot came with this. It is no longer shown: a newer one took its place.');
       } else {
         memory.history.push(answer);
       }

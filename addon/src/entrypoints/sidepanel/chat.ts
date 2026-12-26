@@ -429,19 +429,6 @@ export function useAssistant(s: Session) {
     if (current.current.settings?.url === now.url && current.current.settings.model === now.model) setThinks(found);
   }, []);
 
-  useEffect(() => {
-    void loadLlm().then(async (stored) => {
-      current.current.settings = stored;
-      setSettings(stored);
-      if (!stored) return;
-      await passAsLocal(stored.url);
-      void measureSenses();
-      void measureThinking();
-    });
-  }, [measureSenses, measureThinking]);
-
-  const windowOf = windowNow;
-
   /** Ask the server how large the model's window really is. It only knows once the model is loaded. */
   const measureWindow = useCallback(async () => {
     const now = current.current.settings;
@@ -452,6 +439,24 @@ export function useAssistant(s: Session) {
       setDetected(found);
     }
   }, []);
+
+  /** The window was asked for since the last message was sent: once per message is enough. */
+  const windowAsked = useRef(false);
+
+  useEffect(() => {
+    void loadLlm().then(async (stored) => {
+      current.current.settings = stored;
+      setSettings(stored);
+      if (!stored) return;
+      await passAsLocal(stored.url);
+      // A model that is already loaded: its window is known before the first message, not only after it.
+      void measureWindow();
+      void measureSenses();
+      void measureThinking();
+    });
+  }, [measureWindow, measureSenses, measureThinking]);
+
+  const windowOf = windowNow;
 
   const add = useCallback((line: Draft): number => {
     const id = ids.current.next++;
@@ -551,6 +556,12 @@ export function useAssistant(s: Session) {
           break;
         case 'said':
           endThought();
+          // The model has answered, so it is loaded: only now does its server know the window it was loaded with.
+          // Without this the whole of a first message, however many steps, would run on the assumed window.
+          if (!windowAsked.current && !current.current.detected) {
+            windowAsked.current = true;
+            void measureWindow();
+          }
           if (at.live && event.text) change(at.live, { text: event.text, live: false });
           else if (at.live) setShown((before) => before.filter((line) => line.id !== at.live));
           else if (event.text) add({ kind: 'assistant', text: event.text, live: false });
@@ -611,7 +622,7 @@ export function useAssistant(s: Session) {
           break;
       }
     },
-    [add, change, endThought],
+    [add, change, endThought, measureWindow],
   );
 
   /** Run something that talks to the model, one at a time, with its errors shown in the conversation. */
@@ -708,8 +719,10 @@ export function useAssistant(s: Session) {
       putPending([]);
       setAttachProblem(null);
       setBusy('waiting');
+      windowAsked.current = false;
       void work((model, signal) =>
-        runTurn(memory.current, message, depsFor(model), { window: windowOf(), autoCompact: model.autoCompact, maxSteps: model.steps, onEvent, signal, files }),
+        // The window as it is at each step: see `windowAsked`.
+        runTurn(memory.current, message, depsFor(model), { window: windowOf, autoCompact: model.autoCompact, maxSteps: model.steps, onEvent, signal, files }),
       );
     },
     [add, work, depsFor, onEvent, putPending],

@@ -121,6 +121,8 @@ export type LlmProblem =
   | 'no-tools'
   /** The conversation is larger than the model's context window. */
   | 'too-long'
+  /** Even summarised, the conversation leaves no room in the window to work in. */
+  | 'no-room'
   /** The model or its server cannot take the pictures or recordings that were attached. */
   | 'no-media'
   | 'rejected'
