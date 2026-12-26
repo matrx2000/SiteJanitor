@@ -1,6 +1,6 @@
 import type { ToolSpec } from './llm';
 import type { Outcome } from './tools';
-import { SEARCH, type SearchResult, webAddress } from './web';
+import { ENGINES, type SearchEngine, type SearchResult, webAddress } from './web';
 
 /**
  * The assistant's way out of the page: a search on the internet, and opening
@@ -26,6 +26,8 @@ export interface WebHands {
   openTab(url: string, search?: string): Promise<Opened | 'denied' | null>;
   /** The results on the page of search results that is open. null: the page cannot be reached. */
   results(limit: number): Promise<SearchResult[] | null>;
+  /** The search engine the user chose. DuckDuckGo when the panel does not say. */
+  searchEngine?(): SearchEngine;
 }
 
 export const WEB_TOOLS: ToolSpec[] = [
@@ -83,7 +85,8 @@ export async function runWebTool(panel: WebHands, name: string, args: Args, budg
     case 'search_web': {
       const query = typeof args.query === 'string' ? args.query.replace(/\s+/g, ' ').trim() : '';
       if (!query) return fail('Give what to search for.', 'Nothing to search for');
-      const opened = await panel.openTab(SEARCH.address(query), query);
+      const engine = panel.searchEngine?.() ?? ENGINES.duckduckgo;
+      const opened = await panel.openTab(engine.address(query), query);
       if (opened === 'denied') {
         return fail('The user did not allow this search. Nothing was opened. Do not try it again: ask the user what they want instead.', 'Not allowed by you');
       }
@@ -99,7 +102,7 @@ export async function runWebTool(panel: WebHands, name: string, args: Args, budg
           missed: true,
         };
       }
-      const lines = [`Results of the search for ${JSON.stringify(query)} (${SEARCH.name}), which is open in a new tab that the panel now works on:`];
+      const lines = [`Results of the search for ${JSON.stringify(query)} (${engine.name}), which is open in a new tab that the panel now works on:`];
       let used = lines[0]!.length;
       let listed = 0;
       for (const result of results) {

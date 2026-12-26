@@ -70,8 +70,8 @@ export function Reference() {
                   <Ui>Settings</Ui>
                 </th>
                 <td>
-                  What the assistant may do <a href="#assistant-settings">without asking</a>, the temperature of its model,
-                  and which pages SiteJanitor may see.
+                  What the assistant may do <a href="#assistant-settings">without asking</a>, the search engine it uses,
+                  the temperature of its model, and which pages SiteJanitor may see.
                 </td>
               </tr>
             </tbody>
@@ -963,8 +963,9 @@ https://shop.example/p/2`}</Code>
               <tr>
                 <th>Search and new tabs</th>
                 <td>
-                  For what the page does not hold, the assistant can search the internet (DuckDuckGo) or open an address
-                  in a new tab, and carries on there. You are shown the search words or the address and asked every
+                  For what the page does not hold, the assistant can search the internet (with the{' '}
+                  <a href="#assistant-settings">search engine you chose</a>) or open an address in a new tab, and carries
+                  on there. You are shown the search words or the address and asked every
                   time: <Ui>Search</Ui> or <Ui>Open it</Ui>. There is no &quot;don&apos;t ask again&quot; for these.
                 </td>
               </tr>
@@ -1026,7 +1027,10 @@ https://shop.example/p/2`}</Code>
           </p>
           <ol>
             <li>It plans a few searches that cover different sides of the question.</li>
-            <li>It runs them on DuckDuckGo and picks the pages most worth reading.</li>
+            <li>
+              It runs them on the <a href="#assistant-settings">search engine you chose</a> (DuckDuckGo as it comes) and
+              picks the pages most worth reading.
+            </li>
             <li>
               It reads each page (its main text, without menus and scripts) and takes short notes on what the page says
               about the question.
@@ -1051,7 +1055,7 @@ https://shop.example/p/2`}</Code>
             visitor who is not signed in anywhere, and nothing on them runs. You are not asked before each search and
             page. The pages are on sites nobody knows beforehand, so your browser asks you to let SiteJanitor read
             every site: the same access as <Ui>On every site, automatically</Ui> under the shield, where you can take
-            it back. The search words go to DuckDuckGo, each site sees one visit, and the text of the pages goes to
+            it back. The search words go to the search engine you chose, each site sees one visit, and the text of the pages goes to
             the model you connected.
           </p>
           <p>
@@ -1079,6 +1083,15 @@ https://shop.example/p/2`}</Code>
           <p>
             A browser lets SiteJanitor see a site only in answer to your click. A tab the assistant opens without
             asking has no such click, so it can read the new page only when you chose <Ui>On every site, automatically</Ui>.
+          </p>
+          <p>
+            <b>Search engine</b>, on the same tab, is where the assistant&apos;s searches and its research go:{' '}
+            <Ui>DuckDuckGo</Ui> (as it comes), <Ui>Bing</Ui>, or <Ui>Another one</Ui> by its address, with{' '}
+            <code>%s</code> where the search words go (<code>https://searx.example.org/search?q=%s</code>; for a SearXNG
+            instance its address alone is enough). Only these two are built in because research fetches the results in
+            the background, and most search engines (Google, Brave, Startpage) answer that with a check for robots in
+            place of results. Until an address of your own is one a search can go to, DuckDuckGo is used. The choice
+            holds from the next search on.
           </p>
           <p>
             <b>Steps.</b> The assistant stops after 14 steps on one message (a step is one answer of the model with the

@@ -1,5 +1,6 @@
 import { DEFAULT_STEPS, MOST_STEPS } from '@/lib/agent';
 import { MAX_TEMPERATURE } from '@/lib/llm';
+import { customAddress, engineOf, ENGINES, type EngineId, QUERY_MARK } from '@/lib/web';
 import {
   allowed,
   ASK_EVERYTHING,
@@ -14,6 +15,7 @@ import {
 import type { AssistantState } from './chat';
 import { Icon } from './Icon';
 import { savePermissions, usePermissions } from './permissions';
+import { saveSearch, useSearch } from './search';
 
 /** Where the slider starts when the temperature is first set by hand: low, which suits work with tools. */
 const FIRST_TEMPERATURE = 0.2;
@@ -28,7 +30,8 @@ interface Props {
 
 /**
  * Settings: what the assistant may do without asking, one thing at a time or all at once (YOLO),
- * how long it works on one message, the model's temperature, and which pages SiteJanitor may see. Everything here can be taken back.
+ * the search engine it uses, how long it works on one message, the model's temperature, and which pages SiteJanitor may see.
+ * Everything here can be taken back.
  */
 export function Settings({ a, allSites, setAccess }: Props) {
   const model = a.settings;
@@ -38,6 +41,10 @@ export function Settings({ a, allSites, setAccess }: Props) {
   const free = allowed(permissions);
   const yolo = isYolo(permissions);
   const set = (key: PermissionKey, standing: Standing) => savePermissions(setPermission(permissions, key, standing));
+  const search = useSearch();
+  const choose = (engine: EngineId) => saveSearch({ ...search, engine });
+  /** The address of another search engine as searches would go to it; null while what is typed is none. */
+  const own = customAddress(search.custom);
 
   return (
     <div className="scroll">
@@ -95,6 +102,73 @@ export function Settings({ a, allSites, setAccess }: Props) {
             <em>On every site, automatically</em> below if it is to carry on there by itself.
           </p>
         )}
+      </section>
+
+      <section className="card">
+        <h2>
+          <Icon name="globe" /> Search engine
+        </h2>
+        <p className="hint">
+          Where the assistant&apos;s searches and its research go. Only search engines that hand their results to a plain
+          request are built in: Google, Brave, Startpage and most others answer research with a check for robots in place of
+          results.
+        </p>
+        <div role="radiogroup" aria-label="Search engine" className="choices">
+          <button role="radio" aria-checked={search.engine === 'duckduckgo'} className={`choice${search.engine === 'duckduckgo' ? ' on' : ''}`} onClick={() => choose('duckduckgo')}>
+            <span className="radio" />
+            <span>
+              <strong>{ENGINES.duckduckgo.name}</strong>
+              <small>Keeps no record of who searched. The one SiteJanitor comes with.</small>
+            </span>
+          </button>
+          <button role="radio" aria-checked={search.engine === 'bing'} className={`choice${search.engine === 'bing' ? ' on' : ''}`} onClick={() => choose('bing')}>
+            <span className="radio" />
+            <span>
+              <strong>{ENGINES.bing.name}</strong>
+              <small>Microsoft&apos;s search. Often more results on technical and local questions.</small>
+            </span>
+          </button>
+          <button role="radio" aria-checked={search.engine === 'custom'} className={`choice${search.engine === 'custom' ? ' on' : ''}`} onClick={() => choose('custom')}>
+            <span className="radio" />
+            <span>
+              <strong>Another one</strong>
+              <small>A search engine by its address, such as a SearXNG instance of your own.</small>
+            </span>
+          </button>
+        </div>
+        {search.engine === 'custom' && (
+          <>
+            <label className="engine-address">
+              Address of the search, with {QUERY_MARK} where the search words go
+              <input
+                type="text"
+                aria-label="Address of the search engine"
+                value={search.custom}
+                placeholder={`https://searx.example.org/search?q=${QUERY_MARK}`}
+                spellCheck={false}
+                autoComplete="off"
+                onChange={(event) => saveSearch({ engine: 'custom', custom: event.target.value })}
+              />
+            </label>
+            {own ? (
+              <p className="hint">
+                Searches go to <code>{own}</code>. For a SearXNG instance its address alone is enough. Its results are read as
+                SearXNG writes them, and on any other page by the headings that are links.
+              </p>
+            ) : (
+              <p className="error" role="alert">
+                {search.custom.trim()
+                  ? `This is no address a search can go to. It has to be a web address with ${QUERY_MARK} in it, like https://searx.example.org/search?q=${QUERY_MARK}.`
+                  : 'No address yet.'}{' '}
+                Until there is one, {ENGINES.duckduckgo.name} is used.
+              </p>
+            )}
+          </>
+        )}
+        <p className="hint">
+          In use now: <strong>{engineOf(search).name}</strong>. It holds from the next search on; a research that is running
+          finishes with the one it began with.
+        </p>
       </section>
 
       <section className="card">

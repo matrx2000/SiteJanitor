@@ -2,9 +2,10 @@ import { type FormEvent, useState } from 'react';
 import { exportFileName } from '@/lib/export';
 import { type LlmSettings, whereIs } from '@/lib/llm';
 import { DEPTHS, type DepthName, mostSearches, readDepth } from '@/lib/research';
-import { SEARCH } from '@/lib/web';
+import { engineOf } from '@/lib/web';
 import { copyText, openHelp, saveFile } from './bridge';
 import { Icon } from './Icon';
+import { useSearch } from './search';
 
 /**
  * Research, as the panel shows it: the card a research is started from, and
@@ -55,6 +56,7 @@ export function ResearchCard({ draft, settings, allSites, allowAllSites, onStart
   const [depth, setDepth] = useState<DepthName>(storedDepth);
   const [refused, setRefused] = useState(false);
   const chosen = DEPTHS[depth];
+  const engine = engineOf(useSearch());
   // A question nobody sees is never answered.
   const inSight = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' });
 
@@ -104,9 +106,9 @@ export function ResearchCard({ draft, settings, allSites, allowAllSites, onStart
         computer that takes {TAKES[depth]}. You can stop it at any time.
       </p>
       <p className="hint">
-        The assistant searches with {SEARCH.name}, reads the pages it finds, takes notes on each and writes a report with its sources. It does this by
+        The assistant searches with {engine.name} (change it on the Settings tab), reads the pages it finds, takes notes on each and writes a report with its sources. It does this by
         itself, without asking before each search and page. No tabs are opened: the pages are fetched in the background, as a visitor who is not signed in
-        anywhere. The searches go to {SEARCH.name}, each site sees one visit, and the text of the pages goes to your model ({settings.model},{' '}
+        anywhere. The searches go to {engine.name}, each site sees one visit, and the text of the pages goes to your model ({settings.model},{' '}
         {MODEL_IS[whereIs(settings.url)]}).
       </p>
       {!allSites && (

@@ -156,12 +156,19 @@ describe('reading what the model answers', () => {
       'https://site.example/report.pdf',
       'https://site.example/photo.JPG',
       'https://html.duckduckgo.com/html/?q=more',
+      'https://www.bing.com/search?q=more',
       'ftp://site.example/file',
       'javascript:alert(1)',
       'not an address',
     ]) {
       expect(readable(no), no).toBe(false);
     }
+  });
+
+  it('reads no page of the search engine that is used', () => {
+    expect(readable('https://searx.example.org/search?q=more')).toBe(true);
+    expect(readable('https://searx.example.org/search?q=more', 'searx.example.org')).toBe(false);
+    expect(readable('https://site.example/article', 'searx.example.org')).toBe(true);
   });
 
   it('knows a depth by its name', () => {

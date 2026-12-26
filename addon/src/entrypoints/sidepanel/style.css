@@ -1218,6 +1218,27 @@ kbd {
   text-align: right;
 }
 
+/* The search engines to choose from, one under the other like the cards' other choices. */
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+/* The address of a search engine of one's own: what to type above the field, which takes the whole width. */
+.engine-address {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.engine-address input {
+  width: 100%;
+  font: 12px ui-monospace, Consolas, monospace;
+}
+
 /* The slider, the number it stands at, and below them what its two ends mean. */
 .temperature {
   display: grid;

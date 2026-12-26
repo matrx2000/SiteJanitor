@@ -1,7 +1,7 @@
 import { ceilingOf, clipMiddle, estimateTokens } from './compaction';
 import { type Listener, LlmError, whereIs, type WireMessage } from './llm';
 import { keyWords, pickPassages, ReadError } from './reading';
-import { SEARCH, type SearchResult } from './web';
+import { ENGINES, type SearchResult } from './web';
 
 /**
  * Research: answering a question from many web pages instead of one.
@@ -96,6 +96,8 @@ export interface ResearchDeps {
   ask(messages: WireMessage[], on?: Listener, signal?: AbortSignal): Promise<string>;
   /** Run a web search. Throws when it does not work. */
   search(query: string, signal?: AbortSignal): Promise<SearchResult[]>;
+  /** The host of the search engine that is used, when it is not one of the built-in ones: its pages are no source. */
+  searchHost?: string;
   /** Fetch a page and give back its text. Throws ReadError when there is nothing to read. */
   read(url: string, signal?: AbortSignal): Promise<{ url: string; title: string; text: string }>;
   /**
@@ -140,14 +142,16 @@ const sameAs = (url: string) => {
 /** What a fetch gives back that is no text to read. */
 const NOT_A_PAGE = /\.(pdf|docx?|xlsx?|pptx?|zip|gz|rar|7z|exe|dmg|apk|jpe?g|png|gif|webp|svg|mp[34]|mov|avi|wav|csv|json|xml)$/i;
 
-/** Whether a search result is a page research may read: on the internet, and a web page. */
-export function readable(url: string): boolean {
+const ENGINE_HOSTS: string[] = Object.values(ENGINES).map((engine) => engine.host);
+
+/** Whether a search result is a page research may read: on the internet, a web page, and not a search engine's own (`searchHost`: one more of those). */
+export function readable(url: string, searchHost = ''): boolean {
   try {
     const parsed = new URL(url);
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
     // Not this computer and not the user's own network: a search result has no business leading there.
     if (whereIs(url) !== 'internet') return false;
-    return !NOT_A_PAGE.test(parsed.pathname) && parsed.hostname !== SEARCH.host;
+    return !NOT_A_PAGE.test(parsed.pathname) && !ENGINE_HOSTS.includes(parsed.hostname) && parsed.hostname !== searchHost;
   } catch {
     return false;
   }
@@ -282,7 +286,7 @@ export async function research(
       onEvent({ type: 'searching', query });
       searched.push(query);
       try {
-        const results = (await deps.search(query, signal)).filter((result) => readable(result.url));
+        const results = (await deps.search(query, signal)).filter((result) => readable(result.url, deps.searchHost));
         results.forEach((result, rank) => {
           const key = sameAs(result.url);
           // Sorted by `rank`, the first result of every search comes before any second one.

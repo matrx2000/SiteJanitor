@@ -26,7 +26,7 @@ import { type AimProblem, type AimReport, isKey, type KeyPressed, type Pressed, 
 import { type Place, type PlaceProblem, type Pointed, REPEATABLE, SCREENSHOT_TOOL, shotSide } from '@/lib/pointer-tools';
 import { fetchPage, parseHtml, readableText, ReadError } from '@/lib/reading';
 import { DEPTHS, type DepthName, research as runResearch, ResearchError, type ResearchEvent } from '@/lib/research';
-import { SEARCH, searchResults, type SearchResult } from '@/lib/web';
+import { type SearchEngine, searchResults, type SearchResult, turnedAway } from '@/lib/web';
 import {
   addNote,
   emptyNotebook,
@@ -54,6 +54,7 @@ import { AttachError, mediaKind, readAttachment, readShot } from './attach';
 import { passAsLocal } from './bridge';
 import { askToAct, askToOpen, askToRun, cancelAsk, forgetTrust } from './consent';
 import { permissionsNow } from './permissions';
+import { engineNow } from './search';
 import type { Peek, Session } from './session';
 
 /**
@@ -142,14 +143,14 @@ const siteIn = (url: string) => {
   }
 };
 
-/** Run a search, without opening it in a tab. */
-async function searchFor(query: string, signal?: AbortSignal): Promise<SearchResult[]> {
-  const got = await fetchPage(SEARCH.address(query), signal);
+/** Run a search with this search engine, without opening it in a tab. */
+async function searchFor(engine: SearchEngine, query: string, signal?: AbortSignal): Promise<SearchResult[]> {
+  const got = await fetchPage(engine.address(query), signal);
   const doc = parseHtml(got.html, got.url);
   const results = searchResults(doc, RESULTS_READ);
-  // Asked too often, the search answers with a puzzle for a person to solve in place of results.
-  if (!results.length && doc.querySelector('[class*="anomaly"], [id*="challenge"]')) {
-    throw new ReadError(`${SEARCH.name} is turning searches away for now: too many came from this computer in a short time. Try again in a few minutes`);
+  // Asked too often, a search answers with a puzzle for a person to solve in place of results.
+  if (!results.length && turnedAway(doc)) {
+    throw new ReadError(`${engine.name} is turning searches away for now: it wants to see that a person is asking. Try again in a few minutes, or choose another search engine on the Settings tab`);
   }
   return results;
 }
@@ -354,6 +355,7 @@ function panelFor(session: () => Session, model: ModelFacts): { panel: Panel; fo
       return opened;
     },
     results: (limit) => page<SearchResult[]>({ type: 'searchResults', limit }),
+    searchEngine: engineNow,
   };
 
   return {
@@ -872,6 +874,8 @@ export function useAssistant(s: Session) {
         };
 
         const page = session.current.page;
+        // The search engine as it is chosen when the research starts: one research, one engine.
+        const engine = engineNow();
         const report = await runResearch(
           asked,
           depth,
@@ -886,7 +890,8 @@ export function useAssistant(s: Session) {
               }
               return reply.text;
             },
-            search: searchFor,
+            search: (query, stop) => searchFor(engine, query, stop),
+            searchHost: engine.host,
             read: readPage,
             window: windowOf,
             ratio: () => ratio,

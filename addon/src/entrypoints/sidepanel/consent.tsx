@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from 'react';
 import { permissionFor } from '@/lib/permissions';
-import { SEARCH } from '@/lib/web';
 import { originsMissing, requestOrigin, requestOrigins } from './bridge';
 import { Icon } from './Icon';
 import { permissionsNow } from './permissions';
+import { engineNow } from './search';
 
 /**
  * Asking before the assistant does something that reaches further than
@@ -160,7 +160,7 @@ export function Question() {
       <div className="run-ask" role="alertdialog" aria-label={request.search ? 'The assistant wants to search the internet' : 'The assistant wants to open a new tab'} ref={inSight}>
         <p>
           <Icon name="shield" size={14} />{' '}
-          <strong>{request.search ? `The assistant wants to search the internet (${SEARCH.name}) for:` : 'The assistant wants to open this address in a new tab:'}</strong>
+          <strong>{request.search ? `The assistant wants to search the internet (${engineNow().name}) for:` : 'The assistant wants to open this address in a new tab:'}</strong>
         </p>
         <pre>{request.search || request.url}</pre>
         <p className="hint">
