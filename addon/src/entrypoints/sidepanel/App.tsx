@@ -4,6 +4,7 @@ import type { CleanOptions } from '@/lib/types';
 import { Assistant } from './Assistant';
 import { hasAllSites, openHelp, removeAllSites, requestAllSites } from './bridge';
 import { Blocked } from './Blocked';
+import { BlurtMic } from './BlurtMic';
 import { useAssistant } from './chat';
 import { Clean } from './Clean';
 import { Extract } from './Extract';
@@ -159,6 +160,8 @@ export function App() {
           <Icon name="check" /> {toast}
         </div>
       )}
+      {/* Dictation into the panel's text boxes, when the Blurt add-on is installed. */}
+      <BlurtMic />
     </div>
   );
 }

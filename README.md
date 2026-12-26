@@ -166,6 +166,10 @@ The *Assistant* tab is a conversation about the page in front of you, with a lan
 
 A small local model makes mistakes: check the rows. Everything else is in the [manual](docs/manual.md#214-the-assistant).
 
+### Dictating instead of typing (Firefox, with Blurt)
+
+If the separate add-on **Blurt** is installed (speech to text on your own computer), its microphone button appears in the panel on whichever text box has the cursor: the assistant's message box, a field's name, a filter. Hold the button and talk, or click it to start and again to stop; Blurt's key (`F8` unless you changed it) does the same, and `Esc` throws a recording away. The first time, Firefox asks whether SiteJanitor may use the microphone: allow it and leave *Remember this decision* ticked. SiteJanitor itself never listens; the sound stays inside Blurt. Without Blurt nothing changes. Details: [manual](docs/manual.md#215-dictating-with-blurt).
+
 ---
 
 ## 3. Install the server
@@ -432,6 +436,7 @@ The icon is one drawing, `addon/public/icon/icon.svg`. `npm run icons` makes the
 | `src/lib/` (assistant) | `llm.ts` talks to the model program (OpenAI-style chat API). `agent.ts` is the harness: instructions, the loop of model replies and tool calls. `tools.ts` are the tools the model gets, `inspect.ts` what they read from the page, `diagnose.ts` the findings about a selection. `page-tools.ts` are the tools that change the page itself: `page-edit.ts` holds the HTML edits and what is read of the page's scripts, `page-script.ts` the code that is carried into the page's own world to run a script or to stop the page's JavaScript. `pointer-tools.ts` are the tools for the assistant's mouse, keyboard and screenshots, and `pointer.ts` what they do inside the page: aiming at an element or a place, the clicks, typing, keys and scrolling, and the cursor that is drawn. `web-tools.ts` are the search and the new tab, `web.ts` the addresses that may be opened and how a page of search results is read. `conversation.ts` and `compaction.ts` keep the conversation inside the model's context window by summarising it. `attachments.ts` holds the rules for pictures and recordings. `notes.ts` is the assistant's memory: the notes, the `remember` and `forget` tools, and the look back at failed tries that offers a lesson. |
 | `src/entrypoints/content.ts` | Runs inside the page: picking, outlines, erasing, recording a sign-in, and the assistant's cursor with its clicks, typing and scrolling. |
 | `src/entrypoints/sidepanel/` | The panel (React): `Extract`, `Fields`, `Download`, `Publish`, `Clean`, `Logins`, `Assistant`. `chat.ts` keeps the assistant's conversation and connects its tools to the panel; `consent.tsx` asks you before the assistant runs code on the page, uses its mouse or keyboard, searches the internet or opens a tab; `attach.ts` reads attached pictures and recordings, and makes screenshots the size the model gets. |
+| `src/lib/blurt.ts`, `src/entrypoints/sidepanel/BlurtMic.tsx` | Dictation with the Blurt add-on (Firefox): the panel shows Blurt's microphone button, a page of Blurt's in a frame, on the text box in use, and types in the text the frame hands over. `blurt.ts` holds the messages the two exchange, the key and the spacing rules. |
 | `src/entrypoints/help/` | The built-in guide (`help.html`), opened by the **?** icon. `reference.tsx` and `examples.tsx` hold the text; `mocks.tsx` draws the pictures of the panel from the panel's own styles and icons. |
 | `src/entrypoints/background/` | Opens the panel when the toolbar button is clicked (`index.ts`), and runs the download queue (`downloads.ts`; its rules are in `src/lib/downloads.ts`). |
 | `public/icon/` | The icon: `icon.svg` (the drawing) and the PNG sizes made from it. |

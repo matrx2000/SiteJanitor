@@ -1089,6 +1089,20 @@ https://shop.example/p/2`}</Code>
               them, and what browsers reserve for a real click (choosing a file, a pop-up window) does not happen.
             </li>
           </ul>
+
+          <h3 id="assistant-dictation">Dictating instead of typing</h3>
+          <p>
+            In Firefox, with the separate add-on <strong>Blurt</strong> installed (speech to text on your own
+            computer), a microphone button appears at the right end of whichever text box in the panel has the
+            cursor: the message box here, a field&apos;s name, a filter. Hold it and talk, or click it to start and
+            again to stop. Blurt&apos;s key (<kbd>F8</kbd> unless you changed it) does the same, and{' '}
+            <kbd>Esc</kbd> throws a recording away.
+          </p>
+          <p>
+            The first time, Firefox asks whether SiteJanitor may use the microphone: allow it and leave{' '}
+            <Ui>Remember this decision</Ui> ticked. SiteJanitor does not listen itself; the sound stays inside
+            Blurt&apos;s button, and the panel gets the text. Without Blurt, nothing changes.
+          </p>
         </Split>
       </Section>
     </>

@@ -6,7 +6,7 @@ The full guide to the browser add-on and the server. For a quick start, see the 
 
 1. [How it fits together](#1-how-it-fits-together)
 2. [The add-on](#2-the-add-on)
-   - [Install and open](#21-install-and-open) · [Page access](#22-page-access) · [Grab](#23-grab-what-do-you-want-from-this-page) · [What a row holds](#24-what-a-row-holds) · [Tidy up](#25-tidy-up) · [The row list](#26-the-row-list) · [Fields](#27-fields) · [Export](#28-export) · [Download the files](#29-download-the-files) · [Recipes](#210-recipes) · [Clean page](#211-clean-page) · [Publish as an API](#212-publish-as-an-api) · [Sign-ins](#213-sign-ins) · [The assistant](#214-the-assistant) · [What it stores and sends](#215-what-the-add-on-stores-and-sends)
+   - [Install and open](#21-install-and-open) · [Page access](#22-page-access) · [Grab](#23-grab-what-do-you-want-from-this-page) · [What a row holds](#24-what-a-row-holds) · [Tidy up](#25-tidy-up) · [The row list](#26-the-row-list) · [Fields](#27-fields) · [Export](#28-export) · [Download the files](#29-download-the-files) · [Recipes](#210-recipes) · [Clean page](#211-clean-page) · [Publish as an API](#212-publish-as-an-api) · [Sign-ins](#213-sign-ins) · [The assistant](#214-the-assistant) · [Dictating with Blurt](#215-dictating-with-blurt) · [What it stores and sends](#216-what-the-add-on-stores-and-sends)
 3. [The server](#3-the-server)
    - [Parts](#31-the-parts) · [Install, start, stop, update](#32-install-start-stop-update) · [Settings](#33-settings) · [The two keys](#34-the-two-keys) · [Web console](#35-the-web-console) · [How a crawl runs](#36-how-a-crawl-runs) · [Schedules](#37-schedules) · [Triggers](#38-triggers) · [More pages](#39-more-pages) · [Changing parts of the address](#310-changing-parts-of-the-address) · [Sign-ins](#311-sign-ins-on-the-server) · [Downloads](#312-downloading-linked-files) · [Reading the data](#313-reading-the-data) · [Management API](#314-management-api) · [Events and flows](#315-events-and-flows) · [Queue and workers](#316-queue-and-workers) · [Data, backup, restore](#317-data-on-disk-backup-restore) · [Limits](#318-limits)
 4. [Security](#4-security)
@@ -602,7 +602,28 @@ How much room there is to begin with: the assistant's instructions and the descr
 
 **Ollama and browser add-ons.** Ollama turns away requests from browser add-ons it does not know (error 403). So that you need not configure Ollama, SiteJanitor removes the `Origin` header from its own requests to the model address you connected, and from nothing else: requests from web pages are not touched, so Ollama's protection against websites stays as it is. This is what the `declarativeNetRequestWithHostAccess` permission is for. If you still see *… turned the add-on away (403)*, set the environment variable `OLLAMA_ORIGINS` to `moz-extension://*,chrome-extension://*` and restart Ollama.
 
-### 2.15 What the add-on stores and sends
+### 2.15 Dictating with Blurt
+
+*Firefox only. Needs the separate add-on Blurt, which turns speech into text on your own computer. Without it, nothing here appears and nothing else changes.*
+
+With Blurt installed, the panel's text boxes take dictation:
+
+1. Click into a text box in the panel: the assistant's message box, a field's name, *Keep*, a selector. Blurt's microphone button appears at the box's right end.
+2. **Hold** the button and talk, and let go when done. Or **click** it to start, and click again to stop. Blurt's dictation key (`F8` unless you changed it in Blurt's settings) does the same while the cursor is in the box.
+3. The words are typed in where the cursor is. `Esc` throws a recording away.
+
+**The first time**, Firefox asks *Allow SiteJanitor to use your microphone?* Allow it and leave *Remember this decision* ticked, then press the button again. Firefox decides about the microphone by the panel the button sits in, so the question names SiteJanitor. SiteJanitor opens the microphone for that one question only and lets go of it at once. All listening happens inside Blurt's button, which is a small page of Blurt's shown in the panel; SiteJanitor gets the finished text and nothing else.
+
+Good to know:
+
+- The button is red while it listens. The speech model is loaded at the first press after the panel was opened, so the first dictation takes a few seconds longer.
+- Text never goes into a password box, and never into another box than the one you started in. If that box is gone when you finish (you switched tab in the panel), the words are shown for copying.
+- A box narrower than about 120 pixels gets no button, so that what is typed there stays readable; the key works there too. When Blurt's buttons are switched off in Blurt, only the key works.
+- Firefox shows one side panel per window, so Blurt's own panel is closed while SiteJanitor's is open. Blurt's button in this panel then does the listening for web pages in that window as well: dictation on the page carries on.
+- Blurt must be installed before the panel is opened. After installing it, close the panel and open it again.
+- In Chrome and Edge the panel has no Blurt button; there Blurt works on web pages only.
+
+### 2.16 What the add-on stores and sends
 
 | | |
 |---|---|
@@ -610,7 +631,8 @@ How much room there is to begin with: the assistant's instructions and the descr
 | Sent to your server | Recipes you publish. Sign-ins you save, including the password you typed. Nothing else. |
 | Sent to your model | Only when you use the assistant, and only to the address you connected: your messages and attachments, the panel's state, the parts of the page the assistant looks at, and the screenshots it takes of the page. See [2.14](#214-the-assistant). |
 | Sent anywhere else | Nothing. The add-on contacts no other address. When you allow the assistant a search or an address, your browser opens that page in a new tab, as if you had typed it: a search sends its words to DuckDuckGo. |
-| Browser permissions | `activeTab`, `scripting`, `storage`, `downloads`, `declarativeNetRequestWithHostAccess` (used only for the model address, see [2.14](#214-the-assistant)). Access to the model's address when you connect one. Access to a single site when you allow the assistant a click, a search or a new tab there and say yes to the browser's question. Access to all sites only if you choose it under the shield icon. |
+| To and from Blurt | Only if the Blurt add-on is installed (Firefox): the panel asks Blurt for the address of its microphone button and shows that button. From it the panel gets the text you dictated. Nothing about pages, recipes or the conversation goes to Blurt. See [2.15](#215-dictating-with-blurt). |
+| Browser permissions | `activeTab`, `scripting`, `storage`, `downloads`, `declarativeNetRequestWithHostAccess` (used only for the model address, see [2.14](#214-the-assistant)). The microphone, only if you dictate with Blurt and say yes to the browser's question (see [2.15](#215-dictating-with-blurt)); SiteJanitor does not listen itself. Access to the model's address when you connect one. Access to a single site when you allow the assistant a click, a search or a new tab there and say yes to the browser's question. Access to all sites only if you choose it under the shield icon. |
 
 ---
 
@@ -1188,6 +1210,9 @@ Most of these can be changed; see [Settings](#33-settings).
 | The pick grabs too many or too few | Use *Fewer* / *More*. Or click a different part of the item: the whole card instead of its title. Or type a CSS selector. |
 | *Nothing like that on this page* | The selector matches nothing here. Try the refresh icon if the page loads content late. |
 | *Nothing left after tidying* | Keep or Drop removed everything. Loosen them. |
+| No microphone button in the panel's text boxes | Blurt is not installed or is switched off, was installed after the panel was opened (close the panel and open it again), its buttons are switched off in its settings, or the browser is not Firefox. See [2.15](#215-dictating-with-blurt). |
+| *Firefox did not keep the microphone permission* | *Remember this decision* was not ticked. Close the panel, open it again, press the microphone button and leave the box ticked when you allow. |
+| *The speech model … has not been downloaded yet* | Press *Blurt settings* in the note and download a model there. |
 | A field is empty in some rows | Those items do not have the value, or have it somewhere else. Open the field and adjust *Where inside the item*. |
 | *The page cannot use one of these fields* | A field's selector or *Only part* pattern is not valid. |
 | *Copying was blocked by the browser* | Click inside the panel and try again. |
