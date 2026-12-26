@@ -2,6 +2,7 @@ import {
   Mock,
   MockAccess,
   MockAssistant,
+  MockDockBar,
   MockClean,
   MockDownload,
   MockDownloading,
@@ -43,7 +44,7 @@ export function Reference() {
             </li>
             <li>The panel opens beside the page and shows the site it is looking at.</li>
           </ol>
-          <p>The panel has four tabs:</p>
+          <p>The panel has three tabs:</p>
           <table>
             <tbody>
               <tr>
@@ -64,17 +65,13 @@ export function Reference() {
                 </th>
                 <td>Record how you sign in to a site, for a SiteJanitor server.</td>
               </tr>
-              <tr>
-                <th>
-                  <Ui>Assistant</Ui>
-                </th>
-                <td>
-                  Say in plain words what you want from the page, to a language model on your own computer. See{' '}
-                  <a href="#assistant">Assistant</a>.
-                </td>
-              </tr>
             </tbody>
           </table>
+          <p>
+            Below the tabs, whichever one is open, is the <a href="#assistant">Assistant</a>: say in plain words what you
+            want from the page, to a language model on your own computer, and watch the rows change above. Click its bar
+            to hide it or show it, and drag the line above the bar to give it more or less room.
+          </p>
           <p>
             The panel follows the tab in front. Go to another page and what you grabbed is applied there straight away,
             which is handy when going through several pages of one site.
@@ -816,7 +813,7 @@ https://shop.example/p/2`}</Code>
         <Split
           picture={
             <Mock caption="Connecting a model that runs in Ollama on the same computer.">
-              <MockHeader tab="assistant" />
+              <MockDockBar />
               <MockModel />
             </Mock>
           }
@@ -855,7 +852,7 @@ https://shop.example/p/2`}</Code>
           <h3>Connect a model</h3>
           <ol className="h-steps">
             <li>
-              Open the <Ui>Assistant</Ui> tab and enter the <Ui>Address</Ui> of your model program. An{' '}
+              Go to the <Ui>Assistant</Ui>, below the tabs, and enter the <Ui>Address</Ui> of your model program. An{' '}
               <Ui>API key</Ui> is only needed for a server that asks for one.
             </li>
             <li>

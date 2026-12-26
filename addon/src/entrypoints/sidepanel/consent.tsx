@@ -134,6 +134,9 @@ const subscribe = (watcher: () => void) => {
   return () => void watchers.delete(watcher);
 };
 
+/** True while a question is open and waits for an answer. */
+export const useAsking = () => useSyncExternalStore(subscribe, () => pending !== null);
+
 /** The question, while one is open: shown in the conversation. */
 export function Question() {
   const request = useSyncExternalStore(subscribe, () => pending);

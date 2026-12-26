@@ -49,7 +49,7 @@ export function MockToolbar() {
 }
 
 /** The panel's header and tabs. */
-export function MockHeader({ tab = 'extract' }: { tab?: 'extract' | 'clean' | 'logins' | 'assistant' }) {
+export function MockHeader({ tab = 'extract' }: { tab?: 'extract' | 'clean' | 'logins' }) {
   return (
     <div className="h-mock-top">
       <div className="brand">
@@ -63,12 +63,11 @@ export function MockHeader({ tab = 'extract' }: { tab?: 'extract' | 'clean' | 'l
           <Icon name="help" />
         </span>
       </div>
-      {/* As in a panel of ordinary width: four tabs fit without their icons. */}
+      {/* As in a panel of ordinary width: the tabs fit without their icons. */}
       <div className="tabs">
         <button aria-selected={tab === 'extract'}>Extract data</button>
         <button aria-selected={tab === 'clean'}>Clean page</button>
         <button aria-selected={tab === 'logins'}>Sign-ins</button>
-        <button aria-selected={tab === 'assistant'}>Assistant</button>
       </div>
     </div>
   );
@@ -460,7 +459,19 @@ export function MockClean({
   );
 }
 
-/** The "Assistant" tab: connecting a model. */
+/** The bar of the assistant, which sits below the tabs. */
+export function MockDockBar() {
+  return (
+    <div className="dock-bar h-mock-dockbar">
+      <Icon name="chat" /> Assistant
+      <span className="dock-chevron">
+        <Icon name="chevron" />
+      </span>
+    </div>
+  );
+}
+
+/** The assistant: connecting a model. */
 export function MockModel({ model = 'qwen3:14b' }: { model?: string }) {
   return (
     <div className="card">
@@ -497,7 +508,7 @@ export function MockModel({ model = 'qwen3:14b' }: { model?: string }) {
   );
 }
 
-/** The "Assistant" tab in the middle of a conversation. */
+/** The assistant in the middle of a conversation. */
 export function MockAssistant({
   ask,
   steps,
@@ -519,6 +530,7 @@ export function MockAssistant({
 }) {
   return (
     <>
+      <MockDockBar />
       <div className="sees">
         <Icon name="list" size={14} />
         <span>

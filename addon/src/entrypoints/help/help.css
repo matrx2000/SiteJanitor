@@ -453,6 +453,19 @@ body {
   border-radius: 10px;
 }
 
+/* The assistant's bar, as it looks while the assistant shows. */
+.h-mock-dockbar {
+  width: auto;
+  color: var(--accent);
+  cursor: default;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.h-mock-dockbar .dock-chevron {
+  transform: rotate(180deg);
+}
+
 .h-mock-field,
 .h-mock-fields {
   margin-bottom: 0;

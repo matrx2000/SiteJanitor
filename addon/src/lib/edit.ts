@@ -53,7 +53,7 @@ export interface EditStep {
   write: string[];
 }
 
-/** The assistant's edited copy of the rows: what the user saves from the Assistant tab. */
+/** The assistant's edited copy of the rows: what the user saves from the assistant. */
 export interface EditedCopy extends Table {
   steps: EditStep[];
   /** A fingerprint of the rows it was made from, to tell when the selection has moved on. */
