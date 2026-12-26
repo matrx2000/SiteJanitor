@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Icon } from '../sidepanel/Icon';
 import { Logo } from '../sidepanel/Logo';
+import { About } from './About';
 import { AddonExamples, Closing, ServerExamples } from './examples';
 import { Reference } from './reference';
 
@@ -59,6 +60,7 @@ const MENU: { title: string; items: [id: string, label: string][] }[] = [
     items: [
       ['problems', 'Problems'],
       ['privacy', 'What is stored and sent'],
+      ['about', 'About and licences'],
     ],
   },
 ];
@@ -144,6 +146,7 @@ export function Help() {
           <AddonExamples />
           <ServerExamples />
           <Closing />
+          <About />
         </main>
       </div>
     </div>

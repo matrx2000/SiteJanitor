@@ -1,13 +1,15 @@
 {
   "name": "sitejanitor",
   "description": "Pull clean data out of messy web pages: pick, filter, tidy, export.",
+  "author": "Rene Radojčić <rene.radojcic@atristech.com>",
   "private": true,
   "version": "0.1.0",
   "type": "module",
   "scripts": {
     "dev": "wxt -b firefox --mv3",
     "dev:chrome": "wxt -b chrome",
-    "build": "npm run build:firefox && npm run build:chrome && npm run build:extractor",
+    "build": "npm run sbom && npm run build:firefox && npm run build:chrome && npm run build:extractor",
+    "sbom": "node scripts/sbom.mjs",
     "build:firefox": "wxt build -b firefox --mv3",
     "build:chrome": "wxt build -b chrome",
     "zip": "wxt zip -b firefox --mv3 && wxt zip -b chrome",

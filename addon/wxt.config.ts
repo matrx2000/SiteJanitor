@@ -1,4 +1,5 @@
 import { defineConfig } from 'wxt';
+import { AUTHOR } from './src/lib/about';
 
 // One codebase, two browsers. WXT turns this into the right manifest.json
 // for Firefox (sidebar_action) and Chrome/Edge (side_panel).
@@ -14,6 +15,8 @@ export default defineConfig({
   manifest: ({ browser }) => ({
     name: 'SiteJanitor',
     description: 'Pull clean data out of messy web pages: pick, filter, tidy, export.',
+    // The two browsers want the author written differently: Firefox a name, Chrome an e-mail address.
+    author: (browser === 'firefox' ? AUTHOR.name : { email: AUTHOR.email }) as never,
 
     // Deliberately small. No access to any site until you click the toolbar
     // button on it ("activeTab"). The add-on only talks to the two addresses

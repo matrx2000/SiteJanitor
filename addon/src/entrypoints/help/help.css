@@ -718,3 +718,34 @@ body {
   margin: 0 -10px -10px;
   border-radius: 0 0 9px 9px;
 }
+
+/* About: the list of libraries and their licence texts. */
+.h-sbom td {
+  overflow-wrap: anywhere;
+}
+
+.h-sbom td:nth-child(-n + 3) {
+  white-space: nowrap;
+}
+
+.h-licence {
+  margin-top: 8px;
+}
+
+.h-licence summary {
+  font-size: 13.5px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.h-licence pre {
+  max-height: 260px;
+  padding: 10px 12px;
+  margin: 6px 0 0;
+  overflow: auto;
+  font: 11.5px/1.5 ui-monospace, Consolas, monospace;
+  white-space: pre-wrap;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
