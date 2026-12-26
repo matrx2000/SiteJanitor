@@ -3,6 +3,7 @@ import { exportFileName, type Format, FORMATS, serialize } from '@/lib/export';
 import { PRESETS } from '@/lib/presets';
 import type { FilterOptions } from '@/lib/types';
 import { copyText, EXPORT_FOLDER, saveFile } from './bridge';
+import { Download } from './Download';
 import { Advanced, Fields } from './Fields';
 import { Icon } from './Icon';
 import { Publish } from './Publish';
@@ -376,6 +377,7 @@ export function Extract({ s, recipes, notify }: Props) {
           </section>
         )}
 
+        <Download s={s} />
         <Publish s={s} notify={notify} />
       </div>
 

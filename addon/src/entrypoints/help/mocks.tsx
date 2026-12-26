@@ -644,3 +644,110 @@ export function MockRecording({ steps }: { steps: ReactNode[] }) {
     </div>
   );
 }
+
+/** The "Download the files" card, set up and ready to start. */
+export function MockDownload({
+  folder,
+  mode,
+  files,
+  first,
+  atOnce = 3,
+}: {
+  folder: string;
+  mode: 'All at once' | 'A few at a time' | 'One by one';
+  files: number;
+  first: string;
+  atOnce?: number;
+}) {
+  return (
+    <div className="card">
+      <Title>
+        <span className="step">
+          <Icon name="download" size={12} />
+        </span>
+        Download the files
+      </Title>
+      <div className="stack">
+        <label className="labelled">
+          <span>Save into</span>
+          <span className="prefix">Downloads/</span>
+          <input defaultValue={folder} aria-label="Folder inside Downloads" />
+        </label>
+        <div className="segmented wide">
+          {(['All at once', 'A few at a time', 'One by one'] as const).map((label) => (
+            <button key={label} aria-checked={mode === label}>
+              {label}
+            </button>
+          ))}
+        </div>
+        {mode === 'All at once' && <p className="hint">Every file starts right away. Good for a handful of small files.</p>}
+        {mode === 'A few at a time' && (
+          <p className="hint at-once">
+            <input className="number" type="number" defaultValue={atOnce} aria-label="Files at a time" />
+            files at a time. The next one starts when one is finished.
+          </p>
+        )}
+        {mode === 'One by one' && (
+          <p className="hint">One file after the other, in the order of the list. Kindest to the site.</p>
+        )}
+        <label className="labelled">
+          <span>File names</span>
+          <select defaultValue="site" aria-label="File names">
+            <option value="site">As on the site</option>
+          </select>
+        </label>
+        <p className="hint mono">{first}</p>
+        <div className="form-buttons">
+          <button className="btn primary">
+            <Icon name="download" /> Download {files} files
+          </button>
+          <button className="btn">Close</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The "Download the files" card while the queue runs. `items`: name, state, note. */
+export function MockDownloading({
+  saved,
+  total,
+  items,
+}: {
+  saved: number;
+  total: number;
+  items: [name: string, state: 'done' | 'active' | 'waiting' | 'failed', note?: string][];
+}) {
+  const icon = { done: 'check', active: 'download', waiting: 'clock', failed: 'x' } as const;
+  return (
+    <div className="card">
+      <Title>
+        <span className="step">
+          <Icon name="download" size={12} />
+        </span>
+        Download the files
+      </Title>
+      <div className="outcome wait">
+        <strong>Downloading…</strong> {saved} of {total} saved.
+      </div>
+      <div className="dl-bar">
+        <span style={{ width: `${(100 * saved) / total}%` }} />
+      </div>
+      <ul className="dl-list">
+        {items.map(([name, state, note]) => (
+          <li key={name} className={state}>
+            <Icon name={icon[state]} size={13} />
+            <span className="dl-name">{name}</span>
+            <span className="dl-note">{note}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="form-buttons">
+        <button className="btn">Pause</button>
+        <button className="btn danger">
+          <Icon name="stop" filled /> Stop
+        </button>
+      </div>
+    </div>
+  );
+}

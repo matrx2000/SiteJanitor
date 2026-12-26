@@ -1,5 +1,6 @@
 import { browser } from '#imports';
 import { PAGE_CSS } from '@/lib/page-css';
+import type { DownloadCommand } from '@/lib/downloads';
 import type { PageInfo, ToPage } from '@/lib/types';
 
 /**
@@ -79,6 +80,29 @@ export async function saveFile(name: string, text: string, mime: string): Promis
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
   return filename;
+}
+
+/** Tell the background script, which runs the download queue, what to do with it. */
+export const sendDownloads = (command: DownloadCommand): void =>
+  void browser.runtime.sendMessage(command).catch(() => {});
+
+/** True when the tab belongs to a private (incognito) window. */
+export async function tabIsPrivate(tabId: number | null): Promise<boolean> {
+  if (tabId === null) return false;
+  try {
+    return (await browser.tabs.get(tabId)).incognito;
+  } catch {
+    return false;
+  }
+}
+
+/** Open the folder a finished download is in, with the file selected. */
+export function showInFolder(downloadId: number): void {
+  try {
+    void Promise.resolve(browser.downloads.show(downloadId)).catch(() => {});
+  } catch {
+    // The file was moved or deleted: nothing to show.
+  }
 }
 
 /**

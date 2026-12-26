@@ -2,6 +2,7 @@ import {
   Mock,
   MockAdvanced,
   MockClean,
+  MockDownload,
   MockExport,
   MockField,
   MockGrab,
@@ -25,7 +26,7 @@ export function AddonExamples() {
       <Example
         id="ex-pdf-list"
         n={1}
-        title="A list of every PDF on a page"
+        title="Every PDF on a page, downloaded"
         situation="A page links to forty reports and you want all of them, without clicking forty times."
         steps={[
           <>
@@ -38,25 +39,38 @@ export function AddonExamples() {
             In <Ui>Keep</Ui>, type <code>.pdf</code>.
           </>,
           <>
-            At the bottom choose <Ui>List</Ui>, then <Ui>Save</Ui>.
+            Under the rows, in <Ui>Download the files</Ui>, click <Ui>Set up</Ui>.
+          </>,
+          <>
+            In <Ui>Save into</Ui>, type a folder, for example <code>Reports/Council 2026</code>. It is made inside
+            your Downloads folder.
+          </>,
+          <>
+            Choose <Ui>A few at a time</Ui>, then click <Ui>Download 40 files</Ui>.
           </>,
         ]}
         picture={
           <Mock>
             <MockGrab on="links" />
             <MockTidy keep=".pdf" />
-            <MockExport format="List" />
+            <MockDownload folder="Reports/Council 2026" mode="A few at a time" files={40} first="minutes-12-12.pdf" />
           </Mock>
         }
         result={
           <>
-            A text file in <code>Downloads/SiteJanitor/</code> with one full address per line, ready for a download tool:
-            <Code>{`https://council.example/files/minutes-12-12.pdf
-https://council.example/files/budget-2027.pdf
-https://council.example/files/report-roads.pdf`}</Code>
+            The forty files in <code>Downloads/Reports/Council 2026/</code>. The card shows each file as it arrives, and
+            which ones failed. You can close the panel meanwhile.
           </>
         }
         tips={[
+          <>
+            Videos and other files work the same way: type <code>.mp4</code> in <Ui>Keep</Ui>. For big files choose{' '}
+            <Ui>One by one</Ui>.
+          </>,
+          <>
+            Only want the addresses, for a download tool of your own? At the bottom choose <Ui>List</Ui>, then{' '}
+            <Ui>Save</Ui>: a text file with one address per line.
+          </>,
           <>
             <code>report*2026</code> in <Ui>Keep</Ui> keeps only links whose text or address contains &quot;report&quot;
             and, later, &quot;2026&quot;.
@@ -958,7 +972,10 @@ export function Closing() {
           <tbody>
             <tr>
               <th>Stored in this browser</th>
-              <td>Your recipes, and the address and key of the server you connected.</td>
+              <td>
+                Your recipes, the address and key of the server you connected, and how you last set up a download
+                (folder, how many at a time, file names).
+              </td>
             </tr>
             <tr>
               <th>Sent to your server</th>

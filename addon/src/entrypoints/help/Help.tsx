@@ -22,6 +22,7 @@ const MENU: { title: string; items: [id: string, label: string][] }[] = [
       ['rows', 'The row list'],
       ['fields', 'Fields'],
       ['export', 'Export'],
+      ['download', 'Download the files'],
       ['recipes', 'Recipes'],
       ['clean', 'Clean page'],
     ],

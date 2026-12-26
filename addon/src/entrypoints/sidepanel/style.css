@@ -1324,3 +1324,100 @@ select:focus {
   background: var(--amber-soft);
 }
 
+/* ── Download queue ────────────────────────────────────────────────────── */
+
+.labelled > span.prefix {
+  width: auto;
+  margin-right: -4px;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.labelled + .hint {
+  margin-top: -4px;
+}
+
+.hint.at-once {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+
+.dl-bar {
+  height: 5px;
+  overflow: hidden;
+  background: var(--field);
+  border-radius: 999px;
+}
+
+.dl-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 999px;
+  transition: width 0.3s;
+}
+
+.dl-list {
+  max-height: 34vh;
+  padding: 0;
+  margin: 0;
+  overflow-y: auto;
+  font-size: 12px;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.dl-list li {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  padding: 4px 9px;
+  color: var(--muted);
+}
+
+.dl-list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.dl-list .icon {
+  color: var(--faint);
+}
+
+.dl-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dl-note {
+  flex: none;
+  max-width: 55%;
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dl-list li.active {
+  color: var(--text);
+  background: var(--amber-soft);
+}
+
+.dl-list li.active .icon,
+.dl-list li.done .icon {
+  color: var(--accent);
+}
+
+.dl-list li.done {
+  color: var(--text);
+}
+
+.dl-list li.failed,
+.dl-list li.failed .icon {
+  color: var(--danger);
+}

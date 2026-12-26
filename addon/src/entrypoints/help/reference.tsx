@@ -2,6 +2,8 @@ import {
   Mock,
   MockAccess,
   MockClean,
+  MockDownload,
+  MockDownloading,
   MockExport,
   MockField,
   MockGrab,
@@ -584,6 +586,124 @@ https://shop.example/p/2`}</Code>
     { "text": "Sleeping bag Polar", "url": "https://shop.example/p/2", "price": "89,00", "stock": "In stock" }
   ]
 }`}</Code>
+      </Section>
+
+      <Section
+        id="download"
+        title="Download the files"
+        lead="When the rows point to files (PDFs, videos, pictures), the panel can fetch them all as a queue, so you do not click each one."
+      >
+        <Split
+          picture={
+            <>
+              <Mock caption="Set up: where to save, how many at a time, how to name the files.">
+                <MockDownload folder="Reports/Council 2026" mode="A few at a time" files={40} first="minutes-12-12.pdf" />
+              </Mock>
+              <Mock caption="While it runs. You can close the panel; the queue carries on.">
+                <MockDownloading
+                  saved={2}
+                  total={40}
+                  items={[
+                    ['minutes-12-12.pdf', 'done'],
+                    ['budget-2027.pdf', 'done'],
+                    ['report-roads.pdf', 'active', '3.1 MB of 8.4 MB'],
+                    ['report-parks.pdf', 'active', '0.9 MB of 2.2 MB'],
+                    ['report-water.pdf', 'active', 'Downloading…'],
+                    ['annex-a.pdf', 'waiting'],
+                    ['annex-b.pdf', 'waiting'],
+                  ]}
+                />
+              </Mock>
+            </>
+          }
+        >
+          <p>
+            The <Ui>Download the files</Ui> card appears under the row list as soon as the rows hold web addresses.
+            Grab and tidy first: the queue takes exactly the rows that are left, in list order. Click <Ui>Set up</Ui>.
+          </p>
+          <table>
+            <tbody>
+              <tr>
+                <th>
+                  <Ui>Files</Ui>
+                </th>
+                <td>
+                  Shown when the rows hold more than one kind of address: the links, the images, or a field that holds
+                  addresses.
+                </td>
+              </tr>
+              <tr>
+                <th>
+                  <Ui>Save into</Ui>
+                </th>
+                <td>
+                  A folder <em>inside your browser&apos;s Downloads folder</em>, such as <code>Videos/Course 1</code>.
+                  It is made if it does not exist. Leave it empty to save straight into Downloads. Your last choice is
+                  remembered.
+                </td>
+              </tr>
+              <tr>
+                <th>
+                  <Ui>All at once</Ui>
+                </th>
+                <td>Every file starts right away. Good for a handful of small files.</td>
+              </tr>
+              <tr>
+                <th>
+                  <Ui>A few at a time</Ui>
+                </th>
+                <td>2 to 10 files at the same time. When one is finished the next one starts.</td>
+              </tr>
+              <tr>
+                <th>
+                  <Ui>One by one</Ui>
+                </th>
+                <td>One file after the other, in list order. Slowest, and kindest to the site.</td>
+              </tr>
+              <tr>
+                <th>
+                  <Ui>File names</Ui>
+                </th>
+                <td>
+                  <Ui>As on the site</Ui> uses the name in the address. <Ui>From the row&apos;s text</Ui> uses what the
+                  row says, with the file type from the address. <Ui>Numbered, in list order</Ui> puts 01, 02, … in
+                  front, so the files sort like the list.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <p>
+            While the queue runs you see every file with its state. <Ui>Pause</Ui> lets the files under way finish and
+            starts no new ones. <Ui>Stop</Ui> cancels what is under way and leaves the rest out. When the queue is
+            through, <Ui>Try … again</Ui> fetches the files that failed or were left out, and{' '}
+            <Ui>Show the folder</Ui> opens the folder.
+          </p>
+        </Split>
+        <h3>Good to know</h3>
+        <ul>
+          <li>
+            <b>The folder is always inside Downloads.</b> Browsers do not let an add-on save anywhere else, and do not
+            let it show a folder chooser. To save on another disk, change the Downloads folder in your browser&apos;s
+            settings, or move the folder afterwards.
+          </li>
+          <li>
+            <b>The queue fetches whatever the address gives.</b> A link to a web page is saved as a web page. Filter
+            first, for example <code>.pdf</code> or <code>.mp4</code> in <Ui>Keep</Ui>.
+          </li>
+          <li>
+            <b>Only real file addresses work.</b> Videos on streaming sites are not single files and cannot be fetched
+            this way. A video that the page plays from a plain file can: add a field that takes the{' '}
+            <code>src</code> attribute of the <code>video</code> element, then choose that field under <Ui>Files</Ui>.
+          </li>
+          <li>
+            <b>Signed-in pages work</b> as far as your browser is signed in: the files are fetched by the browser
+            itself, with its cookies.
+          </li>
+          <li>
+            A file that already exists is not overwritten: the new one gets a number, as in{' '}
+            <code>report (1).pdf</code>. One queue runs at a time, and it ends when the browser is closed.
+          </li>
+        </ul>
       </Section>
 
       <Section id="recipes" title="Recipes" lead="A recipe remembers what you grabbed, its fields and how you tidied it.">
