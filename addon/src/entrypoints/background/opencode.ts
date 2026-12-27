@@ -2,7 +2,7 @@ import { browser } from '#imports';
 import { attach, captureTab, runScript, send } from '@/browser/tab';
 import { fitInside, toBase64 } from '@/lib/attachments';
 import { type LinkStatus, readSettings, SETTINGS_KEY, STATUS_KEY } from '@/lib/opencode';
-import { createActions, type Hands, type Picture, type TabFacts } from '@/lib/opencode-actions';
+import { createActions, type Hands, type Picture, type TabFacts, timeNeeded } from '@/lib/opencode-actions';
 import { createLink } from '@/lib/opencode-link';
 import { engineOf, readSearch } from '@/lib/web';
 
@@ -153,6 +153,7 @@ export function runOpenCode(): void {
   const link = createLink({
     open: (address) => new WebSocket(address) as never,
     run: createActions(hands),
+    needs: timeNeeded,
     // What the connection is doing, for the Settings tab to show.
     report: (status: LinkStatus) => void browser.storage.session.set({ [STATUS_KEY]: status }).catch(() => {}),
     browser: import.meta.env.FIREFOX ? 'firefox' : 'chrome',

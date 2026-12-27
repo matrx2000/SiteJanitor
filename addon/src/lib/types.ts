@@ -1,7 +1,8 @@
 import type { ElementList } from './element-ids';
 import type { PageEdit } from './page-edit';
 import type { Slice } from './page-markdown';
-import type { Clickable, Direction, Target, Viewport } from './pointer';
+import type { PageChanges } from './page-changes';
+import type { Clickable, Direction, Revealed, Scrolled, Target, Viewport } from './pointer';
 
 /** One extracted item, as shown in the results list. */
 export interface Row {
@@ -167,7 +168,15 @@ export type ToPage =
   /** Type into what the cursor was last moved to (`aimed`), or into what has the focus. */
   | { type: 'typeText'; text: string; append: boolean; aimed: boolean }
   | { type: 'pressKey'; key: string }
-  | { type: 'scrollPage'; direction: Direction; pages: number }
+  /** `pixels`: go this many pixels instead of `pages` windowfuls. */
+  | { type: 'scrollPage'; direction: Direction; pages: number; pixels?: number | null }
+  /**
+   * Bring something into the middle of the window without touching it: the element with this name (`id`),
+   * the first shown match of a selector, the element that holds a text, or the place `y` pixels from the page's top.
+   */
+  | { type: 'reveal'; id?: string; selector?: string; text?: string; y?: number }
+  /** Whether the page shows a text, and how many shown elements a selector matches (see lib/page-find.ts). */
+  | { type: 'present'; text: string; selector: string }
   | { type: 'goBack' }
   /** What the page did since the last click, key or text. */
   | { type: 'after' }
@@ -211,7 +220,16 @@ export interface AfterAction {
   changed: boolean;
   url: string;
   title: string;
+  /** What changed, as far as it can be named (see lib/page-changes.ts). */
+  did?: PageChanges;
 }
+
+/** What became of asking for something to be brought into the window. */
+export type RevealAnswer =
+  | Revealed
+  /** `y` was given: the page was scrolled to that place. */
+  | Scrolled
+  | { error: 'stale' | 'bad-selector' | 'none' | 'hidden' | 'nothing-given'; detail?: string };
 
 /** What is in the window, for a screenshot. Places are in the window's own (CSS) pixels. */
 export interface Look {

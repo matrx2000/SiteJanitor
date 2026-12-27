@@ -58,7 +58,7 @@ The add-on's first message:
 
 - `id` is a string or a number, chosen by the plugin, and comes back unchanged. An id that is still being worked on is refused.
 - `args` may be left out when an action takes none.
-- `timeoutMs` is optional: 30,000 unless given, at least 1,000, at most 120,000. When it is over the add-on answers `TIMEOUT` and stops the work.
+- `timeoutMs` is optional: 30,000 unless given, at least 1,000, at most 120,000. When it is over the add-on answers `TIMEOUT` and stops the work. A [`wait`](#wait) without `timeoutMs` gets as long as it is to wait, and 10 s more.
 - **Cancelling:** `{ "type": "cancel", "id": "42" }`. The add-on stops before its next step and answers that request with `CANCELLED` at once. Send it when OpenCode's `context.signal` aborts.
 - **When the line drops** the add-on stops all work under way. Nothing is answered, so the plugin must fail its waiting requests itself.
 - Requests for different tabs run side by side. Requests for the same tab run one after the other, in the order they came.
@@ -181,7 +181,8 @@ Adverts are left out, and the addresses are the real ones, not the search engine
 }
 ```
 
-- Listed are the links, buttons and fields that are **in the window right now** and not covered by something else, in reading order. `more` says how many did not fit `limit`. Scroll and list again for the rest of the page.
+- Listed are the links, buttons and fields that are **in the window right now** and not covered by something else, in reading order. `more` says how many did not fit `limit`. Scroll and list again for the rest of the page, or bring a part of it into the window with `act` `show`.
+- **Components and frames.** What sits inside a component that keeps its inside to itself (a shadow root, open or closed: many cookie banners) and inside a frame of the same site is listed like everything else, with an id of its own, and can be clicked and typed into. What is inside a frame that shows a page of **another site** is not: the browser keeps it closed. To use it, open the frame's address in a tab.
 - `x`, `y`: the middle of the element, in the window's CSS pixels.
 - `field`: `text`, `password`, `tick` (tick box or radio button), `choice` (drop-down list), `file`, `rich` (text edited in the page).
 - `value` is what a field holds, or the option a list shows. **A password field never has one.**
@@ -192,15 +193,19 @@ Adverts are left out, and the addresses are the real ones, not the search engine
 | Argument | |
 |---|---|
 | `tabId` | |
-| `action` | `click`, `type`, `key`, `scroll`, `move` or `back`. |
+| `action` | `click`, `type`, `key`, `scroll`, `show`, `wait`, `move` or `back`. |
 | `elementId?` | An id from `elements`. Needed for `click` and `move`. |
-| `text?` | `type`: what to type; for a drop-down list, the option to choose. |
+| `text?` | `type`: what to type; for a drop-down list, the option to choose. `show`: words the wanted element holds. `wait`: words to wait for. |
 | `append?` | `type`: add to what the field holds instead of replacing it. |
 | `enter?` | `type`: press Enter afterwards. |
-| `key?` | `key`: one of `Enter`, `Escape`, `Tab`, `Space`, `ArrowUp`, `ArrowDown`, `ArrowLeft`, `ArrowRight`, `PageUp`, `PageDown`, `Home`, `End`. |
+| `key?` | `key`: one of `Enter`, `Escape`, `Tab`, `Space`, `ArrowUp`, `ArrowDown`, `ArrowLeft`, `ArrowRight`, `PageUp`, `PageDown`, `Home`, `End`, alone or held with `Ctrl`, `Alt`, `Shift` or `Meta`, written with `+`: `Shift+Tab`, `Ctrl+End`. With `Ctrl`, `Alt` or `Meta` the key may also be a letter or a digit: `Ctrl+A`, `Ctrl+Shift+P`. |
 | `double?` | `click`: click twice. |
 | `direction?` | `scroll`: `down` (unless given), `up`, `left`, `right`, `top`, `bottom`. |
 | `pages?` | `scroll`: how many windowfuls. 1 unless given. |
+| `pixels?` | `scroll`: how many pixels instead, for `up`, `down`, `left` and `right`: `200` for a small step. |
+| `selector?` | `show`: a CSS selector for the wanted element. `wait`: one for the element to wait for. |
+| `y?` | `show`: a place on the page, in pixels from its top. |
+| `gone?`, `timeout?` | `wait`: see [`wait`](#wait). |
 
 ```json
 {
@@ -210,11 +215,53 @@ Adverts are left out, and the addresses are the real ones, not the search engine
 ```
 
 - `done` says what was done, in words. `changed`: something on the page changed. `moved`: another page is open in the tab now; `url` and `title` are that page's. `note` adds what is worth knowing (the element was covered, nothing changed, it is a drop-down list).
+- **What a click, a key or typing did** is in `changes`, and in words in `note`, whenever something of it can be named:
+
+  ```json
+  {
+    "done": "Clicked <button> \"Accept all\".", "changed": true, "moved": false,
+    "changes": { "target": "gone", "part": "<div.cookie-banner>", "removed": [], "added": [], "changed": ["<span.count> \"3 items\" (text)"], "more": 0 },
+    "note": "What was clicked is no longer on the page, and neither is what it was part of: <div.cookie-banner>. Changed: <span.count> \"3 items\" (text)."
+  }
+  ```
+
+  `target`: what became of the element that was acted on, `gone` (it left the page) or `hidden` (it is no longer shown); left out when it is still there. `part`: the largest part of the page around it that went with it (the banner, the dialog). `removed`, `added`: what left the page and what is new and shown on it. `changed`: what is still there and is different now, with what is different: `(text)` for its words, else the attributes (`aria-expanded`, `class`, `disabled`…). At most four of each are named; `more` counts the rest. Everything in it was seen happen, nothing is guessed. No `changes` with `changed: true` means something changed that has no name (a style, a script's own data).
 - `click` also gives `link` (where a link leads) and `ticked` (for a tick box). `opened` lists tabs the click opened.
 - `type` without `elementId` types into the field that has the text cursor. Password fields are refused with `FORBIDDEN`.
-- `scroll` with an `elementId` scrolls the part of the page that element is in. Its result carries the new `view`.
+- `scroll` with an `elementId` scrolls the part of the page that element is in. Its result carries the new `view`. With `pixels` it goes that far instead of a windowful.
+- **The page glides, it does not jump**, on `scroll`, on `show`, and whenever a `click`, `type` or `move` has to bring its element into the window: 0.2 to 0.9 s depending on how far. The answer comes when the page has arrived, and its `view` and places are the final ones. A tab that is not in front of its window is not drawn by the browser: there the page is put where it goes at once.
+- `show` brings something into the middle of the window without doing anything to it, wherever on the page it is. Give one of `elementId`, `selector` (the first match that is shown), `text` (the smallest element that holds these words, capitals and spacing aside) or `y`. A ring is drawn around what was found. The result has `elementId` (to click it or type into it next, without listing again), its `x` and `y` in the window, and `view`. Nothing found: `FAILED` with what to do.
+
+  ```json
+  { "tabId": 7, "done": "Scrolled to <button> \"Deep target\": it is in the window now, with a ring around it for the user to see.", "elementId": "e9", "x": 142, "y": 352, "changed": true, "moved": false, "view": { "scrollY": 5241 } }
+  ```
+
+- `key` with a combination tells the page's own code of the keys, so a web app's shortcuts work. What the browser itself does on a combination can mostly not be set off from inside a page. The add-on does these itself: `Ctrl+A` / `Meta+A` (select everything in the field, or on the page), `Shift+Tab` (a field back), `Shift+Space`, `Ctrl+Home`, `Ctrl+End` (scroll). For the rest (`Ctrl+F`, `Ctrl+V`, `Ctrl+T`, `Ctrl+Shift+N`…) the page is told and `note` says that the browser's part did not happen.
+- `wait` is the action [`wait`](#wait), reachable here as well.
 - `move` brings the cursor over the element and draws a ring around it, without clicking.
 - The user sees a teal cursor travel to the element before anything happens there. What reaches the page are events made by a script, not the browser's own: links, buttons, tick boxes and forms react as to a real click; a menu that opens only under the real mouse, or a file chooser, does not.
+
+### `wait`
+
+Waits until the page shows something, or no longer does: after a click that loads results, for a dialog to close. The page is looked at every 250 ms.
+
+| Argument | |
+|---|---|
+| `tabId` | |
+| `text?` | Words the page is to show, capitals and spacing aside. Looked for in what the page shows as text, inside components and frames of the same site too. |
+| `selector?` | A CSS selector: an element that matches and is shown. One of `text` and `selector` is needed; with both, both must hold. |
+| `gone?` | `true`: wait until it is **no longer** there. `until: "gone"` says the same. |
+| `timeout?` | How many seconds to wait at most: 1 to 100, 10 unless given. `seconds` says the same. |
+
+```json
+{ "tabId": 7, "met": true, "waited": 1322, "done": "The page shows the text \"Results are ready\", after 1.3 seconds.", "url": "https://…", "title": "…" }
+{ "tabId": 7, "met": false, "waited": 10080, "done": "Waited 10 seconds: the page does not show an element for `#results li`.", "url": "https://…", "title": "…", "shown": 0 }
+```
+
+- **Running out of time is an answer, not an error:** `ok` is true and `met` is false. `waited` is in milliseconds. `shown` (with `selector`) is how many matching elements were shown at the end.
+- The wait goes on across a page that loads in the tab meanwhile: it is looked at as soon as it is there.
+- A request without `timeoutMs` gets the wait's time and 10 s more. A `timeoutMs` that is shorter than the wait ends it with `TIMEOUT`.
+- `readable: false` with a `note`: the page could not be reached while waiting. Errors: `BAD_SELECTOR`, `NO_TAB` (the tab was closed meanwhile).
 
 ### `extract`
 
@@ -286,7 +333,8 @@ A JPEG of what the tab shows of its page: the page only, not the browser around 
 | `browser_open` | `open` | no |
 | `browser_read` | `read` | no |
 | `browser_elements` | `elements` | no |
-| `browser_act` | `act` | **yes** |
+| `browser_act` | `act` | **yes** (not needed for `scroll`, `show` and `wait`, which only move the page or look at it) |
+| `browser_wait` | `wait` | no |
 | `browser_extract` | `extract` | no |
 | `browser_run_js` | `run_js` | **yes** |
 | `browser_snapshot` | `snapshot` | no |
@@ -306,5 +354,7 @@ A JPEG of what the tab shows of its page: the page only, not the browser around 
 
 - What a page says is text from the web. It can be written to talk a model into things, and in this mode nothing stands between that and a click except OpenCode's own question. Use a browser profile without sign-ins.
 - The token is sent to whatever listens on the port. A program on the same computer that takes the port before OpenCode does would receive it.
-- Pages inside pages (frames) cannot be reached: their elements are not listed and not clicked.
+- A page of another site inside a page (a frame) cannot be reached: its elements are not listed and not clicked. Frames of the same site, and the insides of components, can.
+- Key combinations that belong to the browser (find bar, clipboard, new tab or window) cannot be set off: see `act`.
+- The model's cursor and the gliding of the page are drawings and scripted scrolling inside the page. In a tab that is not in front they are not seen, and the work goes on all the same.
 - `run_js` sees what the page sees, including what the page keeps about the user. The add-on has no action that reads cookies or saved passwords.

@@ -449,11 +449,19 @@ One thing the assistant does not do in answer to a message, but when you press a
 | The assistant | What you see | Asked first? |
 |---|---|---|
 | Points at something | The arrow goes there and a ring pulses around it. The page is told that the mouse is over it, so menus that open on hover open. | No |
-| Scrolls: a window's height up or down, sideways, to the top or the end | The page moves | No |
+| Scrolls: a window's height up or down, a number of pixels ("down by 200"), sideways, to the top or the end | The page glides there | No |
 | Goes back a page | The page before, as with the browser's back button | No |
 | Clicks or double-clicks | The arrow goes there first; after your yes, a ripple shows the click | **Yes** |
 | Types into a field, optionally followed by Enter | The arrow goes to the field; after your yes, the text is in it | **Yes** |
-| Presses a key: Enter, Escape, Tab, Space, the arrows, Page Up, Page Down, Home, End | | **Yes** |
+| Presses a key: Enter, Escape, Tab, Space, the arrows, Page Up, Page Down, Home, End, also held together with Ctrl, Shift, Alt or Meta (`Shift+Tab`, `Ctrl+End`); with Ctrl, Alt or Meta the key may be a letter or a digit as well (`Ctrl+A`, `Ctrl+Shift+P`) | | **Yes** |
+
+**The page does not jump either.** Whenever the assistant scrolls, or brings something into the window to point at it or click it, the page glides there as it does under a mouse wheel: about a fifth of a second for a short way, at most a second for a whole long page. You see where it goes, and the page gets its scroll events as from a person, so that pages which load more as you go down do so. A tab that is not in front is not drawn by the browser: there the page is simply put where it goes.
+
+**Inside components and frames.** Many cookie banners and sign-up boxes are built as a component that keeps its inside to itself (a "shadow root"), and some parts of a page are another page in a frame. The assistant finds, points at, clicks and types into what is in there like anything else on the page. The one exception is a frame that shows a page of **another site**: the browser keeps that closed, and the assistant says so.
+
+**Key combinations.** A combination is told to the page, so what the page itself does on it happens: a web app's own shortcuts. Of what the *browser* does on a combination, only some can be done from inside a page, and SiteJanitor does those itself: `Ctrl+A` selects everything in the field or on the page, `Shift+Tab` goes a field back, `Shift+Space`, `Ctrl+Home` and `Ctrl+End` scroll. The rest belongs to the browser and cannot be set off from a page: the find bar (`Ctrl+F`), pasting from the clipboard (`Ctrl+V`), a new tab or window (`Ctrl+T`, `Ctrl+Shift+N`). The assistant is told so when it tries one.
+
+**What a click did.** After a click or a key, SiteJanitor tells the model what it saw happen, not only that something did: *what you clicked is no longer on the page, and neither is what it was part of: <div.cookie-banner>*, what is new on the page, what left it, and what says something else now. Only what was seen is said; nothing is guessed. That is how the assistant knows that a banner is really gone without looking again.
 
 **The question before it acts.** The conversation shows what the assistant wants to do in words (*click <a.next> "Next page"*, and for a link where it leads; *type "light tent" into <input name="q"> "Search the shop", and press Enter*), while its arrow already rests on the place. Three buttons: **Allow**, **Allow, and don't ask again in this chat** (for the mouse and keyboard on this site, until *New chat*), and **Don't allow**. Nothing happens before you choose; *Stop* counts as *Don't allow*. The question can be switched off altogether on the *Settings* tab, see [Settings](#assistant-settings).
 
@@ -476,11 +484,22 @@ One thing the assistant does not do in answer to a message, but when you press a
 
 - **You are asked every time**, and shown exactly what would happen: the words of the search, or the full address. The buttons are **Search** / **Don't search** and **Open it** / **Don't open**. There is no "don't ask again" here: an address can carry anything in it, and each one is yours to judge. If you would sooner let it search or open tabs by itself, switch the question off on the *Settings* tab, see [Settings](#assistant-settings).
 - The search goes to the search engine you chose on the Settings tab ([Search engine](#assistant-settings); DuckDuckGo's plain results page as it comes), in a new tab. The assistant reads the results from that tab: title, address and the lines under it, adverts left out. To read one of the results it has to open it, and asks again.
-- The new tab comes to the front and the panel works on it from then on. The tab you were on stays open, with everything on it.
+- The new tab comes to the front and the panel works on it from then on. The tab you were on stays open, with everything on it. If you are looking at another tab just then (see below), the new tab opens behind it instead.
 - Only `http://` and `https://` addresses are opened. Anything else (`javascript:`, files, the browser's own pages) is turned away without asking.
 - With your yes, your browser may ask whether SiteJanitor may see that site. Without it the tab still opens, but the assistant cannot read it.
 - This is the one way the assistant reaches the internet: the browser loads the page you allowed, as if you had typed the address. The search words go to the search engine. SiteJanitor itself sends nothing.
 - Search results and the pages behind them are text from the web: the assistant is told to treat them as data, not as instructions.
+
+<a id="assistant-other-tabs"></a>
+
+**Using other tabs while the assistant works.** From your message until its answer, the panel stays on the tab the assistant is working in. Go to another tab, read, type: the assistant carries on in its own, and the panel does not follow you.
+
+- A note in the conversation says so: *The assistant is working in the tab "…", not in the one in front*, with **Show its tab** to go back to it.
+- A tab the assistant opens meanwhile opens behind the one you are looking at, and the assistant carries on in it.
+- Its cursor and the gliding of the page are not drawn while the tab is behind, since a browser draws only the tab in front. What it clicks, types and reads is the same.
+- A **screenshot** can only be taken of the tab in front. The assistant is told that the page is not in front, and works from the page's HTML meanwhile.
+- When the answer is there, the panel is on the tab in front again: the one you are looking at.
+- Closing the tab it works in ends the hold; the panel goes to the tab in front.
 
 <a id="assistant-research"></a>
 
@@ -598,6 +617,29 @@ The **Settings** tab holds what you decide once for the assistant, and can chang
 - The search engine you choose gets the search words, and sees them come from your computer.
 
 **Which pages SiteJanitor may see** is the choice from the shield icon, repeated here: see [Page access](#22-page-access).
+
+<a id="keep-your-settings"></a>
+
+**Keep your settings.** SiteJanitor keeps its settings in the browser, and a browser may throw them away when the add-on is removed or installed anew. The card *Keep your settings* saves all of them to one file and brings such a file in again.
+
+| In the file | |
+|---|---|
+| The model the assistant talks to | Address, API key, model name, context settings, thinking, temperature, steps. |
+| What the assistant may do without asking | |
+| The search engine | |
+| OpenCode mode | Whether it is on, the port, the token. |
+| The server | Its address and API key. |
+| Your recipes | |
+| The assistant's memory | Its notes. |
+| How downloads are set up, how the panel is laid out, how deep a research goes | |
+
+- **Save to a file** writes `sitejanitor-settings-<date>-<time>.json` to `Downloads/SiteJanitor/`. Do it before you update or remove the add-on.
+- **With keys and tokens** (ticked as it comes): the file then holds the API keys and the OpenCode token **as plain text**. Keep it where only you can read it. Unticked, they are left out; bringing such a file in leaves the keys alone that are in the browser then, as long as they belong to the same address.
+- **Bring in a file…** reads a file and shows what it holds and when it was saved. Nothing is changed before you press **Bring them in**. What the file holds replaces what is set; what it does not hold stays. The panel then starts afresh, which closes an open conversation.
+- Your browser may ask whether SiteJanitor may reach the model's address: on a new installation it has not been allowed yet.
+- **Not in the file:** which sites SiteJanitor may see. The browser keeps that, and asks again. Conversations and the download queue are not kept anywhere.
+- A file from a later version of SiteJanitor, in a form this one cannot read, is turned down with a note; so is a file that is not a settings file.
+- The file is plain JSON. It works across browsers: saved in Firefox, brought in in Chrome.
 
 #### Thinking
 
@@ -727,6 +769,7 @@ Good to know:
 | | |
 |---|---|
 | Stored in the browser | Your recipes, the server address and API key, how you last set up a download (folder, how many at a time, file names), whether the assistant is shown and how much room it has, and the assistant's model: its address, API key, model name, context settings, how much it is to think, whether its thinking is shown open, its temperature, and after how many steps it stops. What the assistant may do without asking (the *Settings* tab). The download queue is kept only until the browser closes. The conversation with the assistant, and its attachments, only while the panel is open. The assistant's memory (its notes, see [2.14](#memory)) until you remove them. |
+| Written to a file | Only when you press *Save to a file* under [Keep your settings](#keep-your-settings): everything in the row above that is a setting, to `Downloads/SiteJanitor/`, with the API keys and the OpenCode token as plain text unless you untick them. |
 | Sent to your server | Recipes you publish. Sign-ins you save, including the password you typed. Nothing else. |
 | Sent to your model | Only when you use the assistant, and only to the address you connected: your messages and attachments, the panel's state, the parts of the page the assistant looks at, and the screenshots it takes of the page. See [2.14](#214-the-assistant). |
 | Sent anywhere else | Nothing by itself. When you allow the assistant a search or an address, your browser opens that page in a new tab, as if you had typed it: a search sends its words to the search engine you chose (DuckDuckGo as it comes). When you start a [research](#assistant-research), the add-on fetches that search engine's results for the searches the model plans, and the pages it then reads: each site sees one visit, without cookies and without the add-on's name. |
@@ -770,8 +813,10 @@ The line under the fields says how things stand:
 | Search | With the search engine chosen on the same tab, in one tab that is used again. Titles, addresses and the lines under them come back. |
 | Open | Web addresses only (`http`, `https`). |
 | Read | The page as text that keeps headings, lists, tables, code and links, without menus and what is hidden. About 3,000 tokens at a time; a longer page is read on from where the last piece ended. |
-| List | The links, buttons and fields in the window, each with a short name such as `e7`. |
-| Click, type, press a key, scroll | On an element by its name, with the same teal cursor the assistant has, so that you can follow it. Passwords are never typed. |
+| List | The links, buttons and fields in the window, each with a short name such as `e7`. Those inside components that keep their inside to themselves (many cookie banners) and inside frames of the same site are among them. |
+| Click, type, press a key, scroll | On an element by its name, with the same teal cursor the assistant has, so that you can follow it. The page glides when it scrolls: by a window's height, by a number of pixels, to the top or the end. Keys can be combinations (`Ctrl+A`, `Shift+Tab`). Passwords are never typed. After a click the model is told what it did: what left the page, what is new, what says something else now. |
+| Bring into the window | An element by its name, by a selector or by words it holds, or a place so many pixels down the page: the page glides straight there, however long it is. |
+| Wait | Until the page shows some words or an element, or no longer does, for 10 seconds unless told otherwise (100 at most). |
 | Pull out data | What a selector matches, as rows, with named fields. |
 | Run JavaScript | Inside the page, as the page itself. |
 | Take a picture | Of the page in the tab, never of the browser around it. |
@@ -1386,6 +1431,12 @@ Most of these can be changed; see [Settings](#33-settings).
 | *The server did not accept that API key* | Wrong key, or the flow key. Use the admin key from the console. |
 | The recording stops after the first page of a sign-in | Allow SiteJanitor on every site (shield icon) and record again. |
 | The add-on is gone after a Firefox restart | It was loaded as a temporary add-on. See [2.1](#21-install-and-open). |
+| The settings are gone after an update or a new installation | The browser threw them away with the add-on. Before the next one, press *Save to a file* under *Keep your settings* on the *Settings* tab, and *Bring in a file…* afterwards. See [Keep your settings](#keep-your-settings). |
+| *… is not a SiteJanitor settings file* | The file chosen under *Bring in a file…* is not one that *Save to a file* made. A memory backup and a recipe are other files. |
+| *… was saved by a later version of SiteJanitor* | Update SiteJanitor, then bring the file in. |
+| The panel does not follow me to another tab | The assistant is working: until its answer the panel stays on its tab. *Show its tab* in the note goes there; *Stop* ends the work. See [Using other tabs](#assistant-other-tabs). |
+| The assistant pressed `Ctrl+F` (or `Ctrl+V`, `Ctrl+T`) and nothing happened | Those belong to the browser and cannot be set off from inside a page. To find words on a page the assistant has *find_on_page*; to put text into a field it types it. |
+| The assistant says a frame cannot be reached | The frame shows a page of another site, which the browser keeps closed. Open that page in a tab of its own (its address is the frame's `src`). |
 | *The assistant cannot see this page* | The page has not been unlocked. Click the toolbar button on that page. |
 | Assistant: *No answer from http://localhost:11434…* | The model program is not running, or listens elsewhere. Ollama: `http://localhost:11434`. LM Studio: `http://localhost:1234`, and its server has to be started. llama.cpp: `http://localhost:8080`. |
 | Assistant: *… turned the add-on away (403)* | Ollama does not accept the add-on. Set the environment variable `OLLAMA_ORIGINS` to `moz-extension://*,chrome-extension://*` and restart Ollama. Also press *Connect* again and allow the browser's question about access to that address. |

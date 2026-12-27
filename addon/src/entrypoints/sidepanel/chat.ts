@@ -332,8 +332,8 @@ function panelFor(session: () => Session, model: ModelFacts): { panel: Panel; fo
       // No answer from the page: the key took it away at once.
       return { pressed: pressed ?? { key, on: '', effect: 'none' }, now };
     },
-    scroll: async (direction, pages) => {
-      const done = await page<Scrolled>({ type: 'scrollPage', direction, pages });
+    scroll: async (direction, pages, pixels) => {
+      const done = await page<Scrolled>({ type: 'scrollPage', direction, pages, pixels });
       // Pages that load more as they are scrolled have begun to by the next step.
       if (done?.moved) await sleep(350);
       return done;
@@ -410,6 +410,11 @@ export function useAssistant(s: Session) {
 
   const session = useRef(s);
   session.current = s;
+  // While the assistant works on a message, the panel stays on the tab it works in: you can use other tabs meanwhile.
+  const working = busy !== null;
+  useEffect(() => {
+    session.current.hold(working);
+  }, [working]);
   const memory = useRef<Memory>(newMemory());
   const running = useRef<AbortController | null>(null);
   const current = useRef({ settings: null as LlmSettings | null, detected: null as number | null, senses: UNKNOWN_SENSES, pending: [] as Attachment[] });

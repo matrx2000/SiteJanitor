@@ -47,6 +47,8 @@ export interface LinkDeps {
   /** Told whenever what the connection is doing changes. */
   report(status: LinkStatus): void;
   browser: BrowserName;
+  /** How long a request is known to need, in milliseconds, when it says so itself (a wait). It then gets that long instead of 30 seconds, unless the request names its own time. */
+  needs?(action: string, args: Record<string, unknown>): number | undefined;
   /** Called every 20 seconds while the mode is on, connected or not: keeps the background script from being put to sleep. */
   keepAwake?(): void;
 }
@@ -126,7 +128,7 @@ export function createLink(deps: LinkDeps): Link {
     }
     const controller = new AbortController();
     working.set(id, controller);
-    const allowed = Math.max(REQUEST_MS_MIN, Math.min(REQUEST_MS_MAX, timeoutMs ?? REQUEST_MS));
+    const allowed = Math.max(REQUEST_MS_MIN, Math.min(REQUEST_MS_MAX, timeoutMs ?? Math.max(REQUEST_MS, deps.needs?.(action, args) ?? 0)));
     const timer = setTimeout(() => controller.abort(new ActionError('TIMEOUT', `It took longer than ${Math.round(allowed / 1000)} seconds.`)), allowed);
     // Answered the moment it is stopped, whatever the work itself is still doing.
     const stopped = new Promise<never>((_resolve, reject) => {

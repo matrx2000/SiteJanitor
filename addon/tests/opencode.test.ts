@@ -16,6 +16,7 @@ import {
   validPort,
   WELCOME_MS,
 } from '../src/lib/opencode';
+import { timeNeeded } from '../src/lib/opencode-actions';
 import { createLink, type LinkDeps, type SocketLike } from '../src/lib/opencode-link';
 
 describe('the settings of OpenCode mode', () => {
@@ -118,7 +119,7 @@ class FakeSocket implements SocketLike {
 
 const ON: OpenCodeSettings = { on: true, port: 8765, token: 'secret' };
 
-function rig(run: LinkDeps['run'] = async () => ({ fine: true })) {
+function rig(run: LinkDeps['run'] = async () => ({ fine: true }), needs?: LinkDeps['needs']) {
   const sockets: FakeSocket[] = [];
   const states: LinkStatus['state'][] = [];
   let awake = 0;
@@ -129,6 +130,7 @@ function rig(run: LinkDeps['run'] = async () => ({ fine: true })) {
       return socket;
     },
     run,
+    needs,
     report: (status) => states.push(status.state),
     browser: 'firefox',
     keepAwake: () => void awake++,
@@ -239,6 +241,28 @@ describe('the line to OpenCode', () => {
     expect(last().responses()).toMatchObject([{ id: 'quick', ok: false, error: { code: 'TIMEOUT' } }]);
     await vi.advanceTimersByTimeAsync(REQUEST_MS);
     expect(last().responses()).toMatchObject([{ id: 'quick' }, { id: 'slow', ok: false, error: { code: 'TIMEOUT' } }]);
+  });
+
+  it('gives a wait the time it asks for, unless the request names its own', async () => {
+    const { link, last } = rig(() => new Promise(() => {}), timeNeeded);
+    link.apply(ON);
+    last().open();
+    last().say({ type: 'welcome' });
+    last().say({ type: 'request', id: 'long', action: 'wait', args: { text: 'Done', timeout: 60 } });
+    last().say({ type: 'request', id: 'act', action: 'act', args: { action: 'wait_for', text: 'Done', seconds: 45 } });
+    last().say({ type: 'request', id: 'short', action: 'wait', args: { text: 'Done', timeout: 5 } });
+    last().say({ type: 'request', id: 'named', action: 'wait', args: { text: 'Done', timeout: 60 }, timeoutMs: 20_000 });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(last().responses().map((one) => one.id)).toEqual(['named']);
+    // A short wait still has the 30 seconds every request has.
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(last().responses().map((one) => one.id)).toEqual(['named', 'short']);
+    await vi.advanceTimersByTimeAsync(25_000);
+    expect(last().responses().map((one) => one.id)).toEqual(['named', 'short', 'act']);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(last().responses().map((one) => one.id)).toEqual(['named', 'short', 'act', 'long']);
+    expect(timeNeeded('open', { timeout: 60 })).toBeUndefined();
+    expect(timeNeeded('act', { action: 'click', timeout: 60 })).toBeUndefined();
   });
 
   it('does not work on two requests with the same id', async () => {

@@ -1,17 +1,20 @@
 import { readId, type Stale } from './element-ids';
 import { ActionError, type BrowserName, PROTOCOL } from './opencode';
+import { changesText, type PageChanges } from './page-changes';
+import type { Present } from './page-find';
 import { READ_CHARS, READ_CHARS_MAX, READ_CHARS_MIN } from './page-markdown';
 import type { RunResult } from './page-script';
-import { type AimProblem, type AimReport, DIRECTIONS, type Direction, isKey, KEY_NAMES, type KeyPressed, type Pressed, type Scrolled, type Typed, type TypeProblem } from './pointer';
+import { type AimProblem, type AimReport, DIRECTIONS, type Direction, isKey, KEY_COMBOS, KEY_NAMES, type KeyPressed, type Pressed, type Scrolled, type Typed, type TypeProblem } from './pointer';
 import { MAX_FIELDS } from './selector';
 import { readField } from './tools';
-import type { AfterAction, Extracted, Field, Look, PageElements, PageInfo, PageRead, ToPage } from './types';
+import type { AfterAction, Extracted, Field, Look, PageElements, PageInfo, PageRead, RevealAnswer, ToPage } from './types';
 import { ENGINES, type SearchEngine, type SearchResult, webAddress } from './web';
 
 /**
  * What the add-on carries out for OpenCode (see opencode.ts): searching,
  * opening and reading pages, listing what can be clicked, clicking and
- * typing, pulling out data, running JavaScript, taking a picture.
+ * typing, bringing something into the window, waiting for the page, pulling
+ * out data, running JavaScript, taking a picture.
  *
  * Each action is the add-on's own way of doing it: the same page script,
  * cursor, search engines and code runner the assistant in the panel uses.
@@ -80,11 +83,34 @@ const VALUE_CHARS = 500;
 /** The most characters of what code returns. */
 const RESULT_CHARS = 8000;
 
-export const ACTIONS = ['status', 'search', 'open', 'read', 'elements', 'act', 'extract', 'run_js', 'snapshot', 'tabs', 'close'] as const;
-export const ACT_KINDS = ['click', 'type', 'key', 'scroll', 'move', 'back'] as const;
+export const ACTIONS = ['status', 'search', 'open', 'read', 'elements', 'act', 'wait', 'extract', 'run_js', 'snapshot', 'tabs', 'close'] as const;
+export const ACT_KINDS = ['click', 'type', 'key', 'scroll', 'show', 'wait', 'move', 'back'] as const;
 type ActKind = (typeof ACT_KINDS)[number];
 
-const ACT_ALIASES: Record<string, ActKind> = { press: 'key', keypress: 'key', key_press: 'key', press_key: 'key', hover: 'move', point: 'move', go_back: 'back', fill: 'type' };
+const ACT_ALIASES: Record<string, ActKind> = {
+  press: 'key',
+  keypress: 'key',
+  key_press: 'key',
+  press_key: 'key',
+  hover: 'move',
+  point: 'move',
+  go_back: 'back',
+  fill: 'type',
+  scroll_to: 'show',
+  scrollto: 'show',
+  scroll_into_view: 'show',
+  reveal: 'show',
+  find: 'show',
+  wait_for: 'wait',
+  waitfor: 'wait',
+  wait_until: 'wait',
+};
+
+/** How long a wait lasts unless it says otherwise, and the least and most it may ask for, in seconds. */
+const WAIT_SECONDS = 10;
+const WAIT_SECONDS_MAX = 100;
+/** How often the page is looked at while waiting, in milliseconds. */
+const WAIT_STEP = 250;
 
 type Args = Record<string, unknown>;
 
@@ -96,6 +122,25 @@ function whole(args: Args, name: string, fallback: number, min: number, max: num
 }
 
 const bad = (message: string) => new ActionError('BAD_REQUEST', message);
+
+/** What an `act` request is to do, however the model wrote it. */
+function actKind(args: Args): ActKind | undefined {
+  const named = str(args, 'action').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  return (ACT_KINDS as readonly string[]).includes(named) ? (named as ActKind) : ACT_ALIASES[named];
+}
+
+/** How many seconds a wait is to last at most. */
+const waitSeconds = (args: Args) => whole(args, args.timeout !== undefined ? 'timeout' : 'seconds', WAIT_SECONDS, 1, WAIT_SECONDS_MAX);
+
+/**
+ * How long a request is known to need, in milliseconds, when that can be more
+ * than a request gets by itself: a wait lasts as long as it says, and the
+ * answer needs a moment more. Undefined for everything else.
+ */
+export function timeNeeded(action: string, args: Record<string, unknown>): number | undefined {
+  const waits = action === 'wait' || (action === 'act' && actKind(args) === 'wait');
+  return waits ? waitSeconds(args) * 1000 + 10_000 : undefined;
+}
 
 /** Stop here when the request was cancelled, took too long, or the line dropped. */
 function alive(signal: AbortSignal): void {
@@ -212,7 +257,10 @@ export function createActions(hands: Hands): (action: string, args: Args, signal
     const tab = await loaded(tabId, signal);
     if (!tab) return { changed: true, moved: true, url: '', title: '', note: 'The tab was closed by what was done.' };
     const seen = await hands.ask<AfterAction | true>(tabId, { type: 'after' });
-    if (seen && seen !== true && seen.watched && seen.url === before) return { changed: seen.changed, moved: false, url: seen.url, title: seen.title };
+    if (seen && seen !== true && seen.watched && seen.url === before) {
+      // What left the page, came or changed, by name: so that nobody has to look again to know what a click did.
+      return { changed: seen.changed, moved: false, url: seen.url, title: seen.title, ...(seen.did ? { changes: seen.did } : {}) };
+    }
     // Another page, or another address of this one.
     const info = await hands.attach(tabId);
     return {
@@ -237,12 +285,71 @@ export function createActions(hands: Hands): (action: string, args: Args, signal
   }
 
   const aimNotes = (aim: AimReport) =>
-    [aim.scrolled ? 'The page was scrolled to bring it into the window.' : '', aim.covered ? `Something lies over it (${aim.covered}).` : '', aim.frame ? 'It is another page shown inside this one: what is in it cannot be reached.' : ''].filter(Boolean);
+    [aim.scrolled ? 'The page was scrolled to bring it into the window.' : '', aim.covered ? `Something lies over it (${aim.covered}).` : '', aim.frame ? 'It is a page of another site shown inside this one: what is in it cannot be reached.' : ''].filter(Boolean);
+
+  /**
+   * Wait until the page shows a text or an element, or until it no longer
+   * does (`gone`). The page is looked at a few times a second, on whichever
+   * page the tab then holds: a click may have loaded another one meanwhile.
+   * Running out of time is an answer, not an error.
+   */
+  async function waitFor(args: Args, signal: AbortSignal) {
+    const text = str(args, 'text').replace(/\s+/g, ' ').trim();
+    const selector = str(args, 'selector').trim();
+    if (!text && !selector) throw bad('Give what to wait for: text (words the page shows), selector (a CSS selector), or both.');
+    const gone = args.gone === true || /^(gone|disappears?|absent|hidden|removed)$/.test(str(args, 'until').trim().toLowerCase());
+    const seconds = waitSeconds(args);
+    const tab = await ownTab(args);
+    const thing = [text ? `the text ${JSON.stringify(clip(text, 80))}` : '', selector ? `an element for \`${clip(selector, 80)}\`` : ''].filter(Boolean).join(' and ');
+
+    return inTurn(`tab:${tab.id}`, async () => {
+      const started = Date.now();
+      let seen: Exclude<Present, { error: string }> | null = null;
+      let now = tab;
+      let met = false;
+      for (;;) {
+        const found = (await hands.tabs()).find((one) => one.id === tab.id);
+        if (!found) throw new ActionError('NO_TAB', `Tab ${tab.id} was closed.`);
+        now = found;
+        let answer = now.loading ? null : await hands.ask<Present>(tab.id, { type: 'present', text, selector });
+        // Another page may be open in the tab by now: the page script is started in it.
+        if (!answer && !now.loading && (await hands.attach(tab.id))) answer = await hands.ask<Present>(tab.id, { type: 'present', text, selector });
+        if (answer && 'error' in answer) throw new ActionError('BAD_SELECTOR', `\`${selector}\` is not a valid CSS selector.`);
+        seen = answer;
+        if (seen) {
+          const shown = seen.shown ?? 0;
+          met = gone ? (!text || seen.text !== true) && (!selector || shown === 0) : (!text || seen.text === true) && (!selector || shown > 0);
+        }
+        if (met || Date.now() - started >= seconds * 1000) break;
+        await sleep(WAIT_STEP, signal);
+      }
+      const waited = Date.now() - started;
+      const after = `after ${Math.round(waited / 100) / 10} seconds`;
+      const info = seen ? await hands.attach(tab.id) : null;
+      return {
+        tabId: tab.id,
+        met,
+        waited,
+        done: met
+          ? gone
+            ? `The page no longer shows ${thing}, ${after}.`
+            : `The page shows ${thing}, ${after}.`
+          : gone
+            ? `Waited ${seconds} seconds: the page still shows ${thing}.`
+            : `Waited ${seconds} seconds: the page does not show ${thing}.`,
+        url: info?.url ?? now.url,
+        title: info?.title ?? now.title,
+        ...(selector && seen ? { shown: seen.shown ?? 0 } : {}),
+        ...(seen ? {} : { readable: false, note: 'The page in the tab could not be reached while waiting: it did not load, or SiteJanitor may not see it.' }),
+      };
+    });
+  }
 
   async function act(args: Args, signal: AbortSignal) {
-    const named = str(args, 'action').trim().toLowerCase().replace(/[\s-]+/g, '_');
-    const kind = (ACT_KINDS as readonly string[]).includes(named) ? (named as ActKind) : ACT_ALIASES[named];
+    const kind = actKind(args);
     if (!kind) throw bad(`action must be one of ${ACT_KINDS.join(', ')}.`);
+    // Waiting needs no page that can be reached yet: it may still be on its way.
+    if (kind === 'wait') return waitFor(args, signal);
     const tab = await ownTab(args);
 
     return inTurn(`tab:${tab.id}`, async () => {
@@ -253,10 +360,11 @@ export function createActions(hands: Hands): (action: string, args: Args, signal
       let done: string;
       const more: Record<string, unknown> = {};
 
-      /** Where things stand afterwards, with any tab the action opened. */
-      const finish = async (now: Record<string, unknown>) => {
+      /** Where things stand afterwards, with any tab the action opened. `what`: how the thing that was acted on is called. */
+      const finish = async (now: Record<string, unknown>, what = 'It') => {
         const opened = (await hands.tabs()).filter((one) => !tabsBefore.has(one.id)).map(shown);
-        const note = [...notes, typeof now.note === 'string' ? now.note : ''].filter(Boolean).join(' ');
+        const told = changesText(now.changes as PageChanges | undefined, what);
+        const note = [...notes, told, typeof now.note === 'string' ? now.note : ''].filter(Boolean).join(' ');
         return { tabId: tab.id, done, ...more, ...now, ...(opened.length ? { opened } : {}), ...(note ? { note } : {}) };
       };
 
@@ -281,7 +389,7 @@ export function createActions(hands: Hands): (action: string, args: Args, signal
           if (!now.changed && !now.moved && !notes.length) {
             notes.push(aim.plain ? 'Nothing on the page changed. This is no link or button as far as its HTML tells: click the link or button itself.' : 'Nothing on the page changed, as far as can be told.');
           }
-          return finish(now);
+          return finish(now, 'What was clicked');
         }
 
         case 'type': {
@@ -317,12 +425,12 @@ export function createActions(hands: Hands): (action: string, args: Args, signal
             const key = await ask<KeyPressed | { error: 'unknown-key' }>({ type: 'pressKey', key: 'Enter' });
             done += key && !('error' in key) && key.effect === 'submit' ? ' Pressed Enter, which sent the form.' : ' Pressed Enter.';
           }
-          return finish(await settle(tab.id, page.url, signal));
+          return finish(await settle(tab.id, page.url, signal), 'The field');
         }
 
         case 'key': {
           const key = (str(args, 'key') || str(args, 'text')).trim();
-          if (!isKey(key)) throw bad(`Give key: one of ${KEY_NAMES.join(', ')}. For text, use action "type".`);
+          if (!isKey(key)) throw bad(`Give key: one of ${KEY_NAMES.join(', ')}. ${KEY_COMBOS} For text, use action "type".`);
           alive(signal);
           // No answer from the page: the key took it away at once.
           const pressed = await ask<KeyPressed | { error: 'unknown-key' }>({ type: 'pressKey', key });
@@ -334,8 +442,12 @@ export function createActions(hands: Hands): (action: string, args: Args, signal
             focus: ` The focus moved to ${pressed?.now ?? 'the next field'}.`,
             scroll: ' The page scrolled.',
             option: ` The list now shows ${JSON.stringify(pressed?.now ?? '')}.`,
+            select: pressed?.on ? ' That selected everything in it.' : ' That selected everything on the page.',
           };
           done = pressed ? `Pressed ${pressed.key}${pressed.on ? ` on ${pressed.on}` : ' (nothing had the text cursor)'}.${effect[pressed.effect]}` : `Pressed ${key}.`;
+          if (pressed?.combo) {
+            notes.push("The page's code was told of the keys. What the browser itself does for such a combination (its find bar, pasting, a new tab or window) cannot be set off from inside a page.");
+          }
           return finish(await settle(tab.id, page.url, signal));
         }
 
@@ -343,10 +455,12 @@ export function createActions(hands: Hands): (action: string, args: Args, signal
           const direction = (str(args, 'direction').trim().toLowerCase() || 'down') as Direction;
           if (!DIRECTIONS.includes(direction)) throw bad(`direction must be one of ${DIRECTIONS.join(', ')}.`);
           const pages = typeof args.pages === 'number' && Number.isFinite(args.pages) ? args.pages : 1;
+          // A step of its own size, in pixels, instead of windowfuls.
+          const pixels = typeof args.pixels === 'number' && Number.isFinite(args.pixels) && args.pixels > 0 ? args.pixels : null;
           // With an element: the cursor goes over it, and what scrolls is the part of the page it is in.
           if (args.elementId !== undefined && args.elementId !== null && args.elementId !== '') await aimAt(tab.id, args, false);
           alive(signal);
-          const scrolled = await ask<Scrolled>({ type: 'scrollPage', direction, pages });
+          const scrolled = await ask<Scrolled>({ type: 'scrollPage', direction, pages, pixels });
           if (!scrolled) throw UNREACHABLE();
           // Pages that load more as they are scrolled have begun to by the next step.
           if (scrolled.moved) await sleep(350, signal);
@@ -354,6 +468,48 @@ export function createActions(hands: Hands): (action: string, args: Args, signal
           if (scrolled.inner) notes.push(`What scrolled is a part of the page with a scroll bar of its own, ${scrolled.inner.what}.`);
           if (scrolled.moved) notes.push('Other elements are in the window now: list them again.');
           return finish({ changed: scrolled.moved > 0, moved: false, url: page.url, title: page.title, view: scrolled.view });
+        }
+
+        case 'show': {
+          const given = args.elementId !== undefined && args.elementId !== null && args.elementId !== '';
+          const id = given ? readId(args.elementId) : null;
+          if (given && !id) throw bad('elementId must be a name from the list that elements gave back, such as "e7".');
+          const selector = str(args, 'selector').trim();
+          const text = str(args, 'text').replace(/\s+/g, ' ').trim();
+          const y = typeof args.y === 'number' && Number.isFinite(args.y) ? args.y : null;
+          if (!id && !selector && !text && y === null) {
+            throw bad('Give what to bring into the window: elementId, selector (a CSS selector), text (words it holds), or y (pixels from the top of the page).');
+          }
+          alive(signal);
+          const found = await ask<RevealAnswer>({ type: 'reveal', ...(id ? { id } : selector ? { selector } : text ? { text } : { y: y! }) });
+          if (!found) throw UNREACHABLE();
+          if ('error' in found) {
+            switch (found.error) {
+              case 'stale':
+                throw stale(id ?? '', (found.detail as Stale) ?? 'unknown');
+              case 'bad-selector':
+                throw new ActionError('BAD_SELECTOR', `\`${selector}\` is not a valid CSS selector.`);
+              case 'hidden':
+                throw new ActionError('FAILED', id ? STALE.hidden(id) : `\`${selector}\` matches ${found.detail ?? 'something'}, but nothing that is shown on the page: it is hidden, or not opened yet (a menu, a tab).`);
+              case 'none':
+                throw new ActionError('FAILED', selector ? `\`${selector}\` matches nothing on this page.` : `The page shows no text ${JSON.stringify(clip(text, 80))}. It may come only after something is clicked or loaded: see wait.`);
+              default:
+                throw bad('Give what to bring into the window: elementId, selector, text or y.');
+            }
+          }
+          const went = 'what' in found ? found.moved : found.moved > 0;
+          // Pages that load more as they are scrolled have begun to by the next step.
+          if (went) await sleep(350, signal);
+          if ('what' in found) {
+            done = went ? `Scrolled to ${found.what}: it is in the window now, with a ring around it for the user to see.` : `${found.what} is in the window already, with a ring around it for the user to see.`;
+            if (found.id) more.elementId = found.id;
+            more.x = found.x;
+            more.y = found.y;
+          } else {
+            done = went ? `Scrolled to ${found.view.scrollY} pixels from the top of the page.` : 'Nothing moved: the page stands there already, or is no longer than that.';
+          }
+          if (went) notes.push('Other elements are in the window now: list them again.');
+          return finish({ changed: went, moved: false, url: page.url, title: page.title, view: found.view });
         }
 
         case 'move': {
@@ -546,6 +702,9 @@ export function createActions(hands: Hands): (action: string, args: Args, signal
 
       case 'act':
         return act(args, signal);
+
+      case 'wait':
+        return waitFor(args, signal);
 
       case 'extract': {
         const selector = str(args, 'selector').trim();

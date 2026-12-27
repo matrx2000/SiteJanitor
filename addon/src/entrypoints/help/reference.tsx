@@ -943,10 +943,15 @@ https://shop.example/p/2`}</Code>
                 <td>
                   The assistant has a cursor of its own on the page: a teal arrow that glides to where it goes, so that
                   you can follow it. It points at what it means, with a ring around it, scrolls and goes back a page
-                  without asking. Before it clicks, types or presses a key, the arrow is already where it would act and
-                  you choose <Ui>Allow</Ui>, <Ui>Allow, and don&apos;t ask again in this chat</Ui> (for that site) or{' '}
-                  <Ui>Don&apos;t allow</Ui>. It acts as you, with everything you are signed in to there. It never types
-                  into a password field. Your browser may then ask to let SiteJanitor see the site: without that, the
+                  without asking. The page does not jump either: it glides to where the assistant scrolls it, by a
+                  window&apos;s height, by a number of pixels, or straight to an element. Before it clicks, types or
+                  presses a key (also a combination such as <code>Ctrl+A</code> or <code>Shift+Tab</code>), the arrow is
+                  already where it would act and you choose <Ui>Allow</Ui>,{' '}
+                  <Ui>Allow, and don&apos;t ask again in this chat</Ui> (for that site) or <Ui>Don&apos;t allow</Ui>. It
+                  acts as you, with everything you are signed in to there. It reaches what is inside components that keep
+                  their inside to themselves (many cookie banners) and inside frames of the same site, but not a frame
+                  that shows another site. What the browser itself does on a key combination (the find bar, pasting, a
+                  new tab) cannot be set off from a page. It never types into a password field. Your browser may then ask to let SiteJanitor see the site: without that, the
                   assistant loses the page as soon as a click opens another one.
                 </td>
               </tr>
@@ -967,6 +972,15 @@ https://shop.example/p/2`}</Code>
                   <a href="#assistant-settings">search engine you chose</a>) or open an address in a new tab, and carries
                   on there. You are shown the search words or the address and asked every
                   time: <Ui>Search</Ui> or <Ui>Open it</Ui>. There is no &quot;don&apos;t ask again&quot; for these.
+                </td>
+              </tr>
+              <tr>
+                <th>Other tabs meanwhile</th>
+                <td>
+                  While the assistant works on a message, the panel stays on its tab. Go to another tab and use it: the
+                  assistant carries on in its own, a tab it opens stays behind yours, and a note in the conversation
+                  has <Ui>Show its tab</Ui>. Its cursor and the gliding are drawn only while its tab is in front, and a
+                  screenshot needs the tab in front. With the answer, the panel is on the tab in front again.
                 </td>
               </tr>
               <tr>
@@ -1104,6 +1118,17 @@ https://shop.example/p/2`}</Code>
             the background, and most search engines (Google, Brave, Startpage) answer that with a check for robots in
             place of results. Until an address of your own is one a search can go to, DuckDuckGo is used. The choice
             holds from the next search on.
+          </p>
+          <p id="keep-your-settings">
+            <b>Keep your settings</b>, on the same tab. SiteJanitor keeps its settings in this browser, and a browser
+            may throw them away when the add-on is removed or installed anew. <Ui>Save to a file</Ui> writes all of
+            them to one file in <code>Downloads/SiteJanitor/</code>: the model and its key, what the assistant may do
+            without asking, the search engine, OpenCode mode, the server, your recipes and the assistant&apos;s memory.
+            Do it before you update. <Ui>Bring in a file…</Ui> shows what such a file holds and, with your yes, puts it
+            in place of what is set; the panel then starts afresh. With <Ui>With keys and tokens</Ui> ticked the file
+            holds your API keys and the OpenCode token as plain text: keep it where only you can read it. Unticked,
+            they are left out. Which sites SiteJanitor may see is not in the file: the browser keeps that, and asks
+            again.
           </p>
           <p>
             <b>Steps.</b> The assistant stops after 14 steps on one message (a step is one answer of the model with the

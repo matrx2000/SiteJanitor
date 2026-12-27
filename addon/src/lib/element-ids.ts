@@ -1,4 +1,4 @@
-import { clickableElements, describeElement, type Eyes, type FieldKind, fieldKind, type Viewport } from './pointer';
+import { clickableElements, describeElement, type Eyes, type FieldKind, fieldKind, nearest, type Viewport } from './pointer';
 
 /**
  * Short names for what can be clicked on a page ("e7"), for a model that
@@ -48,6 +48,8 @@ export interface ElementBook {
   /** What can be clicked in the window right now, each with its name. */
   list(limit: number): ElementList;
   find(id: unknown): Element | { stale: Stale };
+  /** The name of one element, given out now if it had none: for something found another way than by listing. */
+  name(el: Element): string;
 }
 
 /** More names than this are not remembered: the oldest are forgotten first. */
@@ -62,7 +64,7 @@ export function readId(given: unknown): string | null {
 
 function describe(el: Element, id: string, x: number, y: number): Listed {
   const kind = fieldKind(el);
-  const link = el.closest('a[href]') as HTMLAnchorElement | null;
+  const link = nearest(el, 'a[href]') as HTMLAnchorElement | null;
   const input = el as HTMLInputElement;
   const value =
     kind === 'text' ? input.value : kind === 'choice' ? ((el as HTMLSelectElement).selectedOptions?.[0]?.textContent ?? '').replace(/\s+/g, ' ').trim() : kind === 'rich' ? (el.textContent ?? '').replace(/\s+/g, ' ').trim() : '';
@@ -114,5 +116,6 @@ export function elementBook(doc: Document, eyes: Eyes): ElementBook {
       if (describeElement(el) !== entry.what) return { stale: 'changed' };
       return el;
     },
+    name: nameOf,
   };
 }

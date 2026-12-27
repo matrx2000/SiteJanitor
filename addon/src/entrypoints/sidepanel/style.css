@@ -2181,6 +2181,27 @@ details.chat-note {
   text-align: left;
 }
 
+/* What a settings file holds, before it is brought in. */
+.backup-parts {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--text);
+}
+
+/* The assistant works in a tab that is not in front. */
+.chat-away {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+}
+
 .chat-note summary {
   text-align: center;
   cursor: pointer;

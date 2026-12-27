@@ -391,6 +391,8 @@ describe('the cursor the user sees', () => {
     // A polygon: the shape of a path would be wiped by "all: initial" in a real browser.
     expect(cursor.querySelector('polygon')?.getAttribute('points')).toBeTruthy();
     expect(cursor.querySelector('path')).toBeNull();
+    // "all: initial" on the drawing would make it take the mouse again, and lie over what it points at.
+    for (const part of cursor.querySelectorAll('svg, polygon')) expect(part.getAttribute('style')).toMatch(/all: initial;.*pointer-events: none;/);
     expect(cleanHtml(document, DEFAULT_CLEAN)).not.toContain('<svg');
   });
 

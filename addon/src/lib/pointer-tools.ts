@@ -1,11 +1,13 @@
 import type { Attachment } from './attachments';
 import type { ToolSpec } from './llm';
+import { changesText, type PageChanges } from './page-changes';
 import {
   type AimProblem,
   type AimReport,
   type Clickable,
   DIRECTIONS,
   type Direction,
+  KEY_COMBOS,
   KEY_NAMES,
   type KeyPressed,
   type Point,
@@ -76,6 +78,8 @@ export interface PageNow {
   reachable: boolean;
   url: string;
   title: string;
+  /** What changed on the page, as far as it can be named. */
+  did?: PageChanges;
 }
 
 /** A place that could not be pointed at. 'no-shot': x and y were given, and no screenshot has been taken. */
@@ -94,7 +98,8 @@ export interface MouseHands {
     enter: boolean,
   ): Promise<{ typed: Typed; entered?: KeyPressed; now: PageNow } | 'denied' | PlaceProblem | { error: TypeProblem; detail?: string } | null>;
   pressKey(key: string): Promise<{ pressed: KeyPressed; now: PageNow } | 'denied' | { error: 'unknown-key' } | null>;
-  scroll(direction: Direction, pages: number): Promise<Scrolled | null>;
+  /** `pixels`: go this many pixels instead of `pages` windowfuls. */
+  scroll(direction: Direction, pages: number, pixels?: number | null): Promise<Scrolled | null>;
   goBack(): Promise<PageNow | null>;
 }
 
@@ -143,17 +148,18 @@ export const POINTER_TOOLS: ToolSpec[] = [
   },
   {
     name: 'press_key',
-    description: 'Press one key where the text cursor is.',
-    parameters: { type: 'object', properties: { key: { type: 'string', enum: KEY_NAMES } }, required: ['key'] },
+    description: 'Press one key where the text cursor is, alone or held with others. The page is told of it; what only the browser does for a combination (its find bar, pasting, a new window) does not happen.',
+    parameters: { type: 'object', properties: { key: { type: 'string', description: `One of ${KEY_NAMES.join(', ')}. ${KEY_COMBOS}` } }, required: ['key'] },
   },
   {
     name: 'scroll_page',
-    description: 'Scroll the page, or the part under your cursor that has a scroll bar of its own: to see more of it, or to make it load more.',
+    description: 'Scroll the page, or the part under your cursor that has a scroll bar of its own: to see more of it, or to make it load more. The user sees it move. To bring one thing into the window, point_at it instead: that scrolls to it.',
     parameters: {
       type: 'object',
       properties: {
         direction: { type: 'string', enum: [...DIRECTIONS], description: 'top and bottom go all the way.' },
         pages: { type: 'number', description: 'How many windowfuls. Default 1.' },
+        pixels: { type: 'number', description: 'Or how many pixels, for a smaller or an exact step. Then pages is not used.' },
       },
       required: ['direction'],
     },
@@ -239,15 +245,17 @@ export function placeText(view: Viewport): string {
   return `The window shows ${view.scrollY} to ${bottom} of the page's ${view.pageHeight} pixels from the top (${where})`;
 }
 
-/** What became of the page, in words. */
-function nowText(now: PageNow): string {
+/** What became of the page, in words. `what`: how the thing that was acted on is called. */
+function nowText(now: PageNow, what?: string): string {
   if (!now.reachable) {
     return `Another page is open now${now.url ? ` (${now.url})` : ''}, and SiteJanitor has no access to it: the user has to click the SiteJanitor toolbar button on it, or choose "On every site, automatically" under the shield at the top of the panel. Tell the user. Until then your tools do not reach the page.`;
   }
   if (now.moved) {
     return `The page is now "${clip(now.title, 80)}" ${now.url}. It is another page than before: look at it (page_overview, or take_screenshot) before you go on. The selection is looked up again on it.`;
   }
-  return now.changed ? `The page changed. It is still ${now.url}.` : 'Nothing on the page changed, as far as SiteJanitor can tell.';
+  if (!now.changed) return 'Nothing on the page changed, as far as SiteJanitor can tell.';
+  const told = changesText(now.did, what);
+  return `The page changed.${told ? ` ${told}` : ''} It is still ${now.url}.`;
 }
 
 /** What is special about the thing that was pointed at. */
@@ -256,7 +264,7 @@ function aimNotes(aim: Pointed): string {
     aim.count ? ` The selector matches ${aim.count} elements: this is one of them (the first that is shown, unless you gave a number).` : '',
     aim.scrolled ? ' The page was scrolled to bring it into the window.' : '',
     aim.covered ? ` Something lies over it there (${aim.covered}).` : '',
-    aim.frame ? ' It is another page shown inside this one: what is in it cannot be reached from here.' : '',
+    aim.frame ? ' It is a page of another site shown inside this one: what is in it cannot be reached from here.' : '',
   ].join('');
 }
 
@@ -342,7 +350,7 @@ export async function runPointerTool(panel: MouseHands, name: string, args: Args
       return {
         ...ok(
           `${args.double === true ? 'Double-clicked' : 'Clicked'} ${clip(aim.what, 50)}`,
-          `${args.double === true ? 'Double-clicked' : 'Clicked'} ${aim.what}${spot(aim.at)}.${aimNotes(aim)}${told} ${nowText(now)}${hint}`,
+          `${args.double === true ? 'Double-clicked' : 'Clicked'} ${aim.what}${spot(aim.at)}.${aimNotes(aim)}${told} ${nowText(now, 'What you clicked')}${hint}`,
         ),
         ...(still ? { missed: true } : {}),
       };
@@ -385,7 +393,7 @@ export async function runPointerTool(panel: MouseHands, name: string, args: Args
       const done = await panel.pressKey(key);
       if (!done) return NO_PAGE;
       if (done === 'denied') return DENIED;
-      if ('error' in done) return fail(`There is no key "${clip(key, 20)}" here. The keys are: ${KEY_NAMES.join(', ')}. For text, use type_text.`, 'No such key');
+      if ('error' in done) return fail(`There is no key "${clip(key, 20)}" here. The keys are: ${KEY_NAMES.join(', ')}. ${KEY_COMBOS} For text, use type_text.`, 'No such key');
       const { pressed, now } = done;
       const effect: Record<KeyPressed['effect'], string> = {
         none: '',
@@ -394,17 +402,23 @@ export async function runPointerTool(panel: MouseHands, name: string, args: Args
         focus: ` The focus moved to ${pressed.now ?? 'the next field'}.`,
         scroll: ' The page scrolled.',
         option: ` The list now shows ${JSON.stringify(pressed.now ?? '')}.`,
+        select: pressed.on ? ' That selected everything in it.' : ' That selected everything on the page.',
       };
+      // Keys held together that only the page was told of: the browser's own part did not happen.
+      const only = pressed.combo
+        ? " The page's code was told of it. What the browser itself does for such a combination (its find bar, pasting, a new tab or window) cannot be set off from inside a page."
+        : '';
       return ok(
         `Pressed ${pressed.key}`,
-        `Pressed ${pressed.key}${pressed.on ? ` on ${pressed.on}` : ' (nothing had the text cursor)'}.${effect[pressed.effect]}${pressed.effect === 'scroll' || pressed.effect === 'focus' ? '' : ` ${nowText(now)}`}`,
+        `Pressed ${pressed.key}${pressed.on ? ` on ${pressed.on}` : ' (nothing had the text cursor)'}.${effect[pressed.effect]}${only}${pressed.effect === 'scroll' || pressed.effect === 'focus' || pressed.effect === 'select' ? '' : ` ${nowText(now)}`}`,
       );
     }
 
     case 'scroll_page': {
       const direction = (typeof args.direction === 'string' ? args.direction.trim().toLowerCase() : '') as Direction;
       if (!DIRECTIONS.includes(direction)) return fail(`direction must be one of ${DIRECTIONS.join(', ')}.`, 'Not a direction');
-      const done = await panel.scroll(direction, number(args.pages) ?? 1);
+      const pixels = number(args.pixels);
+      const done = await panel.scroll(direction, number(args.pages) ?? 1, pixels !== null && pixels > 0 ? pixels : null);
       if (!done) return NO_PAGE;
       const part = done.inner ? ` What scrolled is a part of the page with a scroll bar of its own, ${done.inner.what}: it shows ${done.inner.top} to ${done.inner.top + done.inner.shows} of its ${done.inner.height} pixels.` : '';
       if (!done.moved) {

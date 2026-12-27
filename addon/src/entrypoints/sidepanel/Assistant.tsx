@@ -164,6 +164,15 @@ function Chat({ s, a, settings, allSites, allowAllSites, onEdit, onMemory }: Pro
       <div className={`scroll chat${dropping ? ' dropping' : ''}`} {...drop}>
         <Sees s={s} />
 
+        {s.away && (
+          <p className="chat-away" role="status">
+            The assistant is working in the tab “{s.page?.title || s.page?.host || 'it began in'}”, not in the one in front. You can use other tabs meanwhile.{' '}
+            <button type="button" className="linkish" onClick={s.showTab}>
+              Show its tab
+            </button>
+          </p>
+        )}
+
         {shown.length === 0 && (
           <div className="chat-intro">
             <p>

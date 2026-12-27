@@ -13,11 +13,37 @@ let forcedTabId = Number(new URLSearchParams(location.search).get('tabId')) || n
 /** True when the panel is pinned to one tab instead of following the active one. */
 export const pinnedToTab = forcedTabId !== null;
 
+/**
+ * The tab the panel stays on while the assistant is working in it, whichever
+ * tab is in front: so that you can look at other tabs meanwhile. Null: the
+ * panel follows the tab in front.
+ */
+let heldTabId: number | null = null;
+
+export const heldTab = () => heldTabId;
+export function holdTab(tabId: number | null): void {
+  heldTabId = tabId;
+}
+
+/** The tab in front of the panel's window. */
+export async function frontTabId(): Promise<number | null> {
+  try {
+    const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+    return tab?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** The tab the panel works with: the one it is held on, or else the one in front. */
 export async function activeTabId(): Promise<number | null> {
   if (forcedTabId) return forcedTabId;
-  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
-  return tab?.id ?? null;
+  if (heldTabId !== null) return heldTabId;
+  return frontTabId();
 }
+
+/** Bring a tab to the front of its window. */
+export const showTab = (tabId: number) => void browser.tabs.update(tabId, { active: true }).catch(() => {});
 
 // What is asked of one tab lives in browser/tab.ts, where the background script uses it too.
 export { attach, captureTab, freezeScripts, runScript, send, tabLoading };
@@ -28,8 +54,12 @@ export async function openTab(url: string): Promise<number | null> {
     // Pinned to a tab (development): the new tab opens beside that one, and the pin moves to it,
     // as the real panel moves on to the tab that comes to the front.
     const beside = forcedTabId ? { windowId: (await browser.tabs.get(forcedTabId)).windowId } : {};
-    const id = (await browser.tabs.create({ url, active: true, ...beside })).id ?? null;
+    // The assistant is working in a tab that is not in front: you are looking at another one, and stay there.
+    const behind = heldTabId !== null && (await frontTabId()) !== heldTabId;
+    const id = (await browser.tabs.create({ url, active: !behind, ...beside })).id ?? null;
     if (forcedTabId && id !== null) forcedTabId = id;
+    // The assistant carries on in the tab it opened.
+    if (heldTabId !== null && id !== null) heldTabId = id;
     return id;
   } catch {
     return null;

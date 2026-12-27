@@ -39,7 +39,9 @@ export const SHOT_SCALE = 0.5;
  * page. Hidden elements are nowhere.
  */
 export function testEyes(doc: Document, view: Viewport = { ...WINDOW, scrollX: 0, scrollY: 0, pageWidth: 1000, pageHeight: 2400 }): Eyes {
-  const all = () => Array.from(doc.body.querySelectorAll('*')).filter((el) => !el.closest('[hidden], script, style'));
+  // With what is inside components that keep their inside to themselves (shadow DOM): it is on the screen like the rest.
+  const deep = (root: ParentNode): Element[] => Array.from(root.querySelectorAll('*')).flatMap((el) => [el, ...(el.shadowRoot ? deep(el.shadowRoot) : [])]);
+  const all = () => deep(doc.body).filter((el) => !el.closest('[hidden], script, style'));
   const box = (el: Element): Box | null => {
     if (el.closest('[hidden], script, style')) return null;
     const given = el.getAttribute('data-box');
@@ -264,10 +266,10 @@ export function testPanel(doc: Document = document) {
       return 'error' in done ? done : { pressed: done, now };
     },
     // A page that scrolls like a real one: the test's window moves over it.
-    scroll: async (direction, pages) => {
+    scroll: async (direction, pages, pixels) => {
       const before = view.scrollY;
       const most = view.pageHeight - view.height;
-      const step = view.height * 0.85 * pages;
+      const step = pixels ?? view.height * 0.85 * pages;
       view.scrollY = direction === 'top' ? 0 : direction === 'bottom' ? most : Math.max(0, Math.min(most, before + (direction === 'down' ? step : direction === 'up' ? -step : 0)));
       return { moved: Math.abs(view.scrollY - before), view: { ...view } };
     },

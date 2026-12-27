@@ -3,7 +3,9 @@ import { byteLength, cleanHtml, OWN_UI } from '@/lib/clean';
 import { elementBook } from '@/lib/element-ids';
 import { elementToRow, extractRows, fieldValue } from '@/lib/extract';
 import { findText, htmlOf, outline, probe, selectionReport } from '@/lib/inspect';
+import { type ChangeWatch, namesChanges, watchChanges } from '@/lib/page-changes';
 import { applyEdit, listScripts, PAGE_EVENTS, scriptCode, stripHandlers } from '@/lib/page-edit';
+import { findByText, present } from '@/lib/page-find';
 import { challenged, pageMarkdown, slicePage } from '@/lib/page-markdown';
 import {
   type Aim,
@@ -11,6 +13,7 @@ import {
   aimElement,
   clickables,
   cursorStyle,
+  everywhere,
   eyesOf,
   glideTime,
   hover,
@@ -18,12 +21,14 @@ import {
   type Point,
   press,
   pressKey,
+  reveal,
   ringStyle,
   scrollPage,
-  type Target,
+  scrollToPlace,
   typeInto,
 } from '@/lib/pointer';
 import { chosen, relativeSelector, similarSelectors, suggestFieldName, uniqueSelector } from '@/lib/selector';
+import { clockOf, type Note, scrollTrack } from '@/lib/smooth-scroll';
 import { searchResults, turnedAway } from '@/lib/web';
 import type {
   AfterAction,
@@ -38,6 +43,7 @@ import type {
   PageInfo,
   PageRead,
   PickMode,
+  RevealAnswer,
   ScanResult,
   SizeReport,
   ToPage,
@@ -452,8 +458,11 @@ function start() {
   // See lib/pointer.ts. The cursor is a picture drawn over the page: it
   // glides to where the assistant points, so that you can follow it, and
   // what it does there is sent to the page as the events of a real mouse.
+  // The page does not jump either when the assistant scrolls it: it is moved
+  // gently (lib/smooth-scroll.ts).
 
   const eyes = eyesOf(document);
+  const clock = clockOf(document);
   const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
   let cursor: HTMLElement | null = null;
   let cursorAt: Point | null = null;
@@ -462,28 +471,25 @@ function start() {
   let under: Element | null = null;
   let ring: HTMLElement | null = null;
   let ringTimer: ReturnType<typeof setTimeout> | undefined;
-  /** Whether the page changed since the assistant last did something to it. */
-  let watch: { changed: boolean; observer: MutationObserver } | null = null;
+  /** What the page did since the assistant last did something to it (lib/page-changes.ts). */
+  let watch: ChangeWatch | null = null;
 
-  const isOwnNode = (node: Node) => node instanceof Element && isOurs(node);
-
-  /** A change of the page's own, not one of SiteJanitor's (its cursor, its outlines). */
-  function fromPage(record: MutationRecord): boolean {
-    if (record.type === 'attributes') return !record.attributeName?.startsWith('data-sj-') && !isOwnNode(record.target);
-    if (record.type === 'childList') return ![...Array.from(record.addedNodes), ...Array.from(record.removedNodes)].every(isOwnNode) && !isOwnNode(record.target);
-    return !(record.target.parentElement && isOurs(record.target.parentElement));
+  /** Watch the page from now on. `target`: what is about to be clicked or typed into, when something is. */
+  function startWatch(target: Element | null = null) {
+    watch?.stop();
+    watch = watchChanges(document, eyes, target);
   }
 
-  function startWatch() {
-    watch?.observer.disconnect();
-    const mine = {
-      changed: false,
-      observer: new MutationObserver((records) => {
-        if (records.some(fromPage)) mine.changed = true;
-      }),
-    };
-    mine.observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
-    watch = mine;
+  /**
+   * Scroll as `act` does, and let the user see it happen: what `act` moved at
+   * once is gone through again, gently. Gives back what `act` gave, at once
+   * when nothing moved, and otherwise when the page has arrived.
+   */
+  function gently<T>(act: (note: Note) => T): T | Promise<T> {
+    const track = scrollTrack(clock);
+    const done = act(track.note);
+    const going = track.glide();
+    return going ? going.then(() => done) : done;
   }
 
   function hideRing() {
@@ -533,7 +539,8 @@ function start() {
     cursor.style.cssText = cursorStyle(to, time);
     cursorAt = to;
     // A short rest on arrival, so that it is seen where it stopped before anything happens there.
-    if (time) await sleep(time + 160);
+    // Not in a tab nobody is looking at: there the browser lets a wait take a second or more.
+    if (time && !document.hidden) await sleep(time + 160);
   }
 
   function hidePointer() {
@@ -543,7 +550,7 @@ function start() {
     aimed = null;
     under = null;
     hideRing();
-    watch?.observer.disconnect();
+    watch?.stop();
     watch = null;
   }
 
@@ -565,17 +572,30 @@ function start() {
   /** The short names of what can be clicked, for OpenCode mode (lib/element-ids.ts). They hold for this page only. */
   const book = elementBook(document, eyes);
 
-  /** Move the cursor to what is meant (a place, or one element), and tell the page that the mouse is over it. */
-  async function aimAt(at: Target | Element, withRing: boolean) {
+  /**
+   * Move the cursor to what `find` finds (a place, or one element), and tell
+   * the page that the mouse is over it. When the page has to be scrolled to
+   * bring it into the window, that is shown first.
+   */
+  async function aimAt(find: (note: Note) => ReturnType<typeof aim>, withRing: boolean) {
     if (mode) {
       // The assistant's mouse and yours picking on the page do not go together.
       stopPick();
       notify({ type: 'pickCancelled' });
     }
-    const found = at instanceof Element ? aimElement(eyes, at) : aim(document, eyes, at);
+    const track = scrollTrack(clock);
+    let found = find(track.note);
     if ('error' in found) {
       aimed = null;
       return found;
+    }
+    const going = track.glide();
+    if (going) {
+      hideRing();
+      await going;
+      // The page may have rearranged itself on the way (a header that folds, pictures that load): where it is now counts.
+      const again = aimElement(eyes, found.meant, found.report.count ?? 1);
+      if (!('error' in again)) found = { ...again, report: { ...again.report, scrolled: true } };
     }
     startWatch();
     await moveCursor(found.point);
@@ -684,35 +704,78 @@ function start() {
         return { view: eyes.view(), cursor: cursor?.isConnected ? cursorAt : null, clickables: found.list, more: found.more } satisfies Look;
       }
       case 'aim':
-        return aimAt(message.at, message.ring === true);
+        return aimAt((note) => aim(document, eyes, message.at, note), message.ring === true);
       case 'press': {
         if (!aimed?.target.isConnected) return { error: 'gone' };
         hideRing();
-        startWatch();
+        startWatch(aimed.meant);
         ripple(aimed.point);
         return press(aimed, message.double === true);
       }
       case 'typeText': {
         const start = message.aimed ? (aimed?.target.isConnected ? aimed.target : null) : null;
         if (message.aimed && !start) return { error: 'no-field' };
-        startWatch();
+        startWatch(start);
         return typeInto(document, start, message.text, message.append);
       }
       case 'pressKey':
         startWatch();
-        return pressKey(document, eyes, message.key);
+        return gently((note) => pressKey(document, eyes, message.key, note));
       case 'scrollPage': {
         hideRing();
         const over = cursor?.isConnected && cursorAt ? eyes.at(cursorAt.x, cursorAt.y) : null;
-        return scrollPage(document, eyes, message.direction, message.pages, over && !isOurs(over) ? over : null);
+        return gently((note) => scrollPage(document, eyes, message.direction, message.pages, over && !isOurs(over) ? over : null, { pixels: message.pixels, note }));
       }
+      case 'reveal': {
+        hideRing();
+        let el: Element | null;
+        if (message.id) {
+          const named = book.find(message.id);
+          if ('stale' in named) return { error: 'stale', detail: named.stale } satisfies RevealAnswer;
+          el = named;
+        } else if (message.selector) {
+          let all: Element[];
+          try {
+            all = everywhere(document, message.selector).filter((one) => !isOurs(one));
+          } catch {
+            return { error: 'bad-selector' } satisfies RevealAnswer;
+          }
+          if (!all.length) return { error: 'none' } satisfies RevealAnswer;
+          el = all.find((one) => eyes.box(one)) ?? null;
+          if (!el) return { error: 'hidden', detail: String(all.length) } satisfies RevealAnswer;
+        } else if (message.text) {
+          el = findByText(document, eyes, message.text);
+          if (!el) return { error: 'none' } satisfies RevealAnswer;
+        } else if (typeof message.y === 'number') {
+          const y = message.y;
+          return gently((note): RevealAnswer => scrollToPlace(document, eyes, y, note));
+        } else {
+          return { error: 'nothing-given' } satisfies RevealAnswer;
+        }
+        const shown = el;
+        return Promise.resolve(gently((note): RevealAnswer => reveal(eyes, shown, note))).then((done) => {
+          if ('error' in done) return done;
+          // A ring around it: this is what was found.
+          showRing(shown);
+          return { ...done, id: book.name(shown) };
+        });
+      }
+      case 'present':
+        return present(document, eyes, message.text, message.selector);
       case 'goBack':
         startWatch();
         history.back();
         return true;
       case 'after': {
-        const seen: AfterAction = { watched: watch !== null, changed: watch?.changed ?? false, url: location.href, title: document.title };
-        watch?.observer.disconnect();
+        const did = watch?.report();
+        const seen: AfterAction = {
+          watched: watch !== null,
+          changed: watch?.changed() ?? false,
+          url: location.href,
+          title: document.title,
+          ...(namesChanges(did) ? { did } : {}),
+        };
+        watch?.stop();
         watch = null;
         return seen;
       }
@@ -737,8 +800,8 @@ function start() {
       case 'aimElement': {
         const el = book.find(message.id);
         // A name that no longer holds is turned down: never tried on what sits there now.
-        if (!(el instanceof Element)) return { error: 'stale', detail: el.stale };
-        return aimAt(el, message.ring === true);
+        if ('stale' in el) return { error: 'stale', detail: el.stale };
+        return aimAt((note) => aimElement(eyes, el, 1, note), message.ring === true);
       }
       case 'extract': {
         const found = message.selector ? query(message.selector) : [document.documentElement];

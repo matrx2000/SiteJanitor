@@ -3,9 +3,11 @@ import { elementBook, readId } from '../src/lib/element-ids';
 import { extractRows } from '../src/lib/extract';
 import { ActionError } from '../src/lib/opencode';
 import { createActions, type Hands, MAX_TABS, type Picture, type TabFacts } from '../src/lib/opencode-actions';
+import { type ChangeWatch, namesChanges, watchChanges } from '../src/lib/page-changes';
+import { findByText, present } from '../src/lib/page-find';
 import { challenged, pageMarkdown, slicePage } from '../src/lib/page-markdown';
 import type { RunResult } from '../src/lib/page-script';
-import { type Aim, aimElement, press, pressKey, typeInto } from '../src/lib/pointer';
+import { type Aim, aimElement, press, pressKey, reveal, typeInto } from '../src/lib/pointer';
 import type { ToPage } from '../src/lib/types';
 import { ENGINES, searchResults, turnedAway } from '../src/lib/web';
 import { testEyes } from './panel';
@@ -273,6 +275,7 @@ function testHands() {
   let book = elementBook(document, eyes);
   let aimed: Aim | null = null;
   let before = '';
+  let watch: ChangeWatch | null = null;
   const state = {
     tabs: [] as TabFacts[],
     nextId: 1,
@@ -290,6 +293,8 @@ function testHands() {
     picture: { mime: 'image/jpeg', data: 'AAAA', width: 500, height: 300 } as Picture | null,
     /** What a click does to the address of the page. */
     onPress: null as null | ((tab: TabFacts) => void),
+    /** The page answers when it is asked what it shows. */
+    shows: true,
   };
   const tabOf = (id: number) => state.tabs.find((tab) => tab.id === id)!;
 
@@ -339,6 +344,8 @@ function testHands() {
           }
           case 'press': {
             if (!aimed?.target.isConnected) return { error: 'gone' };
+            watch?.stop();
+            watch = watchChanges(document, eyes, aimed.meant);
             const pressed = press(aimed, message.double === true);
             state.onPress?.(tab);
             return pressed;
@@ -348,8 +355,32 @@ function testHands() {
             return typeInto(document, message.aimed ? (aimed?.target ?? null) : null, message.text, message.append);
           case 'pressKey':
             return pressKey(document, eyes, message.key);
-          case 'after':
-            return { watched: true, changed: document.body.innerHTML + tab.url !== before, url: tab.url, title: document.title };
+          case 'after': {
+            const did = watch?.report();
+            watch?.stop();
+            watch = null;
+            return { watched: true, changed: document.body.innerHTML + tab.url !== before, url: tab.url, title: document.title, ...(namesChanges(did) ? { did } : {}) };
+          }
+          case 'present':
+            return state.shows ? present(document, eyes, message.text, message.selector) : null;
+          case 'reveal': {
+            if (typeof message.y === 'number' && !message.id && !message.selector && !message.text) return { moved: message.y, view: { ...eyes.view(), scrollY: message.y } };
+            let el: Element | null = null;
+            if (message.id) {
+              const named = book.find(message.id);
+              if ('stale' in named) return { error: 'stale', detail: named.stale };
+              el = named;
+            } else if (message.selector) {
+              try {
+                el = document.querySelector(message.selector);
+              } catch {
+                return { error: 'bad-selector' };
+              }
+            } else if (message.text) el = findByText(document, eyes, message.text);
+            if (!el) return { error: 'none' };
+            const shown = reveal(eyes, el);
+            return 'error' in shown ? shown : { ...shown, id: book.name(el) };
+          }
           case 'readPage': {
             const read = pageMarkdown(document);
             return { url: tab.url, title: read.title, challenge: challenged(document, read.text), ...slicePage(read.text, message.offset, message.budget, message.query) };
@@ -370,7 +401,7 @@ function testHands() {
           case 'look':
             return { view: eyes.view(), cursor: null, clickables: [], more: 0 };
           case 'scrollPage':
-            return { moved: 510, view: { ...eyes.view(), scrollY: 510 } };
+            return { moved: message.pixels ?? 510, view: { ...eyes.view(), scrollY: message.pixels ?? 510 } };
           case 'goBack':
             tab.url = 'https://shop.example/before';
             return true;
@@ -661,6 +692,91 @@ describe('what the add-on carries out for OpenCode', () => {
     expect(await run('act', { tabId: 1, action: 'scroll', direction: 'down' })).toMatchObject({ done: 'Scrolled down by 510 pixels.', changed: true });
     expect((await run('act', { tabId: 1, action: 'move', elementId: 'e1' })).done).toContain('The cursor is over <button> "One"');
     expect(await run('act', { tabId: 1, action: 'back' })).toMatchObject({ done: 'Went back a page.', moved: true, url: 'https://shop.example/before' });
+  });
+
+  it('scrolls by a step of its own size', async () => {
+    page('<button>One</button>');
+    const { run, state } = testHands();
+    await run('open', { url: 'https://shop.example/' });
+    expect(await run('act', { tabId: 1, action: 'scroll', direction: 'down', pixels: 200 })).toMatchObject({ done: 'Scrolled down by 200 pixels.' });
+    expect(state.asked.at(-1)).toMatchObject({ type: 'scrollPage', pixels: 200, pages: 1 });
+  });
+
+  it('brings an element, a text or a place of the page into the window', async () => {
+    page('<h2>Reviews</h2><p class="terms">The small print</p><button>Buy</button>');
+    document.querySelectorAll('h2, p, button').forEach((el) => ((el as HTMLElement).scrollIntoView = () => {}));
+    const { run, fails } = testHands();
+    await run('open', { url: 'https://shop.example/' });
+    await run('elements', { tabId: 1 });
+    expect(await run('act', { tabId: 1, action: 'show', elementId: 'e1' })).toMatchObject({ done: '<button> "Buy" is in the window already, with a ring around it for the user to see.', x: 110 });
+    // What is shown gets a name of its own, to be used at once; what had one keeps it.
+    expect(await run('act', { tabId: 1, action: 'show', selector: 'p.terms' })).toMatchObject({ done: expect.stringContaining('<p.terms> "The small print"'), elementId: 'e2' });
+    expect((await run('act', { tabId: 1, action: 'click', elementId: 'e2' })).done).toContain('Clicked <p.terms> "The small print"');
+    expect(await run('act', { tabId: 1, action: 'show', selector: 'button' })).toMatchObject({ elementId: 'e1' });
+    expect((await run('act', { tabId: 1, action: 'scroll_to', text: 'small PRINT' })).done).toContain('<p.terms> "The small print"');
+    expect(await run('act', { tabId: 1, action: 'show', y: 5000 })).toMatchObject({ done: 'Scrolled to 5000 pixels from the top of the page.', changed: true, view: { scrollY: 5000 } });
+    expect((await fails('act', { tabId: 1, action: 'show' })).code).toBe('BAD_REQUEST');
+    expect((await fails('act', { tabId: 1, action: 'show', selector: 'p[' })).code).toBe('BAD_SELECTOR');
+    expect((await fails('act', { tabId: 1, action: 'show', text: 'no such words' })).message).toContain('The page shows no text "no such words"');
+    expect((await fails('act', { tabId: 1, action: 'show', elementId: 'e77' })).code).toBe('STALE_ELEMENT');
+  });
+
+  it('waits until the page shows something, or no longer does', async () => {
+    page('<p class="spinner">Loading…</p>');
+    const { run, fails } = testHands();
+    await run('open', { url: 'https://shop.example/' });
+    setTimeout(() => (document.body.innerHTML = '<p class="done">42 results</p>'), 2000);
+    const came = await run('act', { tabId: 1, action: 'wait', text: '42 results' });
+    expect(came).toMatchObject({ tabId: 1, met: true, url: 'https://shop.example/' });
+    expect(came.done).toContain('The page shows the text "42 results", after 2');
+    expect(came.waited).toBeGreaterThanOrEqual(2000);
+    expect(came.waited).toBeLessThan(3000);
+
+    // Already so: no waiting.
+    expect(await run('wait', { tabId: 1, selector: '.spinner', gone: true })).toMatchObject({ met: true, waited: 0, shown: 0 });
+    expect(await run('wait', { tabId: 1, selector: '.done', text: 'results' })).toMatchObject({ met: true, shown: 1 });
+
+    // Running out of time is an answer, not an error.
+    const never = await run('act', { tabId: 1, action: 'wait_for', text: 'Sold out', timeout: 3 });
+    expect(never).toMatchObject({ met: false, done: 'Waited 3 seconds: the page does not show the text "Sold out".' });
+    expect(await run('wait', { tabId: 1, selector: '.done', until: 'gone', timeout: 1 })).toMatchObject({ met: false, shown: 1 });
+
+    expect((await fails('wait', { tabId: 1 })).code).toBe('BAD_REQUEST');
+    expect((await fails('wait', { tabId: 1, selector: 'p[' })).code).toBe('BAD_SELECTOR');
+    expect((await fails('wait', { tabId: 9, text: 'x' })).code).toBe('NO_TAB');
+  });
+
+  it('says so when the page could not be reached while waiting', async () => {
+    page('<p>Here</p>');
+    const { run, state } = testHands();
+    await run('open', { url: 'https://shop.example/' });
+    state.shows = false;
+    expect(await run('wait', { tabId: 1, text: 'Here', timeout: 1 })).toMatchObject({ met: false, readable: false });
+  });
+
+  it('presses keys held together, and says what did not happen', async () => {
+    page('<input type="text" name="q" aria-label="Search" value="tents">');
+    const { run, fails } = testHands();
+    await run('open', { url: 'https://shop.example/' });
+    await run('elements', { tabId: 1 });
+    await run('act', { tabId: 1, action: 'click', elementId: 'e1' });
+    expect((await run('act', { tabId: 1, action: 'key', key: 'Ctrl+A' })).done).toBe('Pressed Ctrl+A on <input type="text" name="q"> "Search". That selected everything in it.');
+    const find = await run('act', { tabId: 1, action: 'key', key: 'ctrl+f' });
+    expect(find.done).toContain('Pressed Ctrl+F');
+    expect(find.note).toContain('cannot be set off from inside a page');
+    expect((await fails('act', { tabId: 1, action: 'key', key: 'q' })).message).toContain('Ctrl+A');
+  });
+
+  it('names what a click did to the page', async () => {
+    page('<main><a href="#">More</a></main><div class="banner"><p>We use cookies</p> <button>Accept</button></div>');
+    document.querySelector('button')!.addEventListener('click', () => document.querySelector('.banner')!.remove());
+    const { run } = testHands();
+    await run('open', { url: 'https://shop.example/' });
+    const listed = (await run('elements', { tabId: 1 })).elements as { id: string; what: string }[];
+    const accept = listed.find((one) => one.what.includes('Accept'))!;
+    const done = await run('act', { tabId: 1, action: 'click', elementId: accept.id });
+    expect(done).toMatchObject({ done: 'Clicked <button> "Accept".', changed: true, moved: false, changes: { target: 'gone', part: '<div.banner> "We use cookies Accept"' } });
+    expect(done.note).toBe('What was clicked is no longer on the page, and neither is what it was part of: <div.banner> "We use cookies Accept".');
   });
 
   it('stops before it acts when the request was cancelled', async () => {

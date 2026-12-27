@@ -24,7 +24,7 @@ import type {
   Source,
   ToPage,
 } from '@/lib/types';
-import { activeTabId, attach, captureTab, freezeScripts, holdOpen, openTab as openInBrowser, pinnedToTab, runScript as runInTab, send, tabLoading } from './bridge';
+import { activeTabId, attach, captureTab, freezeScripts, frontTabId, heldTab, holdOpen, holdTab, openTab as openInBrowser, pinnedToTab, runScript as runInTab, send, showTab as showInBrowser, tabLoading } from './bridge';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -56,6 +56,8 @@ export function useSession() {
   const [protectedPage, setProtectedPage] = useState(false);
   const [tabId, setTabId] = useState<number | null>(null);
   const [page, setPage] = useState<PageInfo | null>(null);
+  /** The assistant is working in a tab that is not the one in front. */
+  const [away, setAway] = useState(false);
 
   const [source, setSource] = useState<Source | null>(null);
   const [ladder, setLadder] = useState<Ladder | null>(null);
@@ -211,7 +213,19 @@ export function useSession() {
     void refresh();
 
     const onActivated = () => {
-      if (!pinnedToTab) void refresh();
+      if (pinnedToTab) return;
+      // While the assistant works, the panel stays on its tab: you can look at others meanwhile.
+      if (heldTab() === null) return void refresh();
+      void frontTabId().then((front) => {
+        if (heldTab() !== null) setAway(front !== heldTab());
+      });
+    };
+    const onRemoved = (id: number) => {
+      if (id !== heldTab()) return;
+      // The tab the assistant worked in was closed: back to the one in front.
+      holdTab(null);
+      setAway(false);
+      void refresh();
     };
     const onUpdated = (id: number, change: { status?: string }) => {
       if (id === live.current.tabId && change.status === 'complete') void refresh();
@@ -254,10 +268,12 @@ export function useSession() {
 
     browser.tabs.onActivated.addListener(onActivated);
     browser.tabs.onUpdated.addListener(onUpdated);
+    browser.tabs.onRemoved.addListener(onRemoved);
     browser.runtime.onMessage.addListener(onMessage);
     return () => {
       browser.tabs.onActivated.removeListener(onActivated);
       browser.tabs.onUpdated.removeListener(onUpdated);
+      browser.tabs.onRemoved.removeListener(onRemoved);
       browser.runtime.onMessage.removeListener(onMessage);
     };
   }, [refresh, scan, putLadder, putErased, putEdits]);
@@ -464,7 +480,7 @@ export function useSession() {
       // The same page: what was done may have changed anything on it.
       await syncErased();
       await scan(live.current.source);
-      return { moved: false, changed: seen.changed, reachable: true, url: seen.url, title: seen.title };
+      return { moved: false, changed: seen.changed, reachable: true, url: seen.url, title: seen.title, ...(seen.did ? { did: seen.did } : {}) };
     }
     // Another page, or another address of this one: connect to it as to any page that is opened.
     await lookAgain();
@@ -487,13 +503,41 @@ export function useSession() {
       await sleep(300);
       for (let waited = 0; waited < 15_000 && (await tabLoading(id)); waited += 250) await sleep(250);
       await lookAgain();
-      // The panel follows the tab in front: that is the new one, unless the user has gone elsewhere meanwhile.
+      // The panel is on the new tab: it came to the front, or the assistant was held on its tab and moved to this one.
       const onIt = live.current.tabId === id;
       const now = onIt ? live.current.page : null;
       return { url: now?.url ?? url, title: now?.title ?? '', reachable: onIt && live.current.ready };
     },
     [lookAgain],
   );
+
+  /**
+   * Stay on the tab the panel is on now, whichever tab comes to the front
+   * (`on`), or follow the tab in front again. The assistant holds its tab
+   * for as long as it works on a message.
+   */
+  const hold = useCallback(
+    (on: boolean) => {
+      if (pinnedToTab) return;
+      if (on) {
+        if (heldTab() === null && live.current.tabId !== null) holdTab(live.current.tabId);
+        return;
+      }
+      if (heldTab() === null) return;
+      holdTab(null);
+      setAway(false);
+      // You may have gone to another tab meanwhile: the panel is on that one from here on.
+      void frontTabId().then((front) => {
+        if (front !== null && front !== live.current.tabId) void refresh();
+      });
+    },
+    [refresh],
+  );
+
+  /** Bring the tab the panel works with to the front. */
+  const showTab = useCallback(() => {
+    if (live.current.tabId !== null) showInBrowser(live.current.tabId);
+  }, []);
 
   /** Ask the page something and wait for its answer; undefined when the page cannot be reached. */
   const ask = useCallback(<R,>(message: ToPage) => tell(message) as Promise<R | undefined>, [tell]);
@@ -547,6 +591,9 @@ export function useSession() {
     protectedPage,
     tabId,
     page,
+    away,
+    hold,
+    showTab,
     source,
     ladder,
     rows,

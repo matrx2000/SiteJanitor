@@ -12,6 +12,7 @@ import {
   setYolo,
   type Standing,
 } from '@/lib/permissions';
+import { BackupCard } from './Backup';
 import type { AssistantState } from './chat';
 import { Icon } from './Icon';
 import { OpenCodeCard } from './OpenCode';
@@ -32,7 +33,7 @@ interface Props {
 /**
  * Settings: what the assistant may do without asking, one thing at a time or all at once (YOLO),
  * the search engine it uses, how long it works on one message, the model's temperature, which pages SiteJanitor may see,
- * and OpenCode mode (OpenCode.tsx). Everything here can be taken back.
+ * OpenCode mode (OpenCode.tsx), and a file to keep all of it in (Backup.tsx). Everything here can be taken back.
  */
 export function Settings({ a, allSites, setAccess }: Props) {
   const model = a.settings;
@@ -289,6 +290,8 @@ export function Settings({ a, allSites, setAccess }: Props) {
       </section>
 
       <OpenCodeCard allSites={allSites} setAccess={setAccess} />
+
+      <BackupCard working={a.busy !== null} />
     </div>
   );
 }
